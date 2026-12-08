@@ -74,6 +74,7 @@ nonisolated enum CodexRuntimeLocator {
     static func installedCodexAppExecutableURLs(fileManager: FileManager = .default) -> [URL] {
         [
             "/Applications/Codex.app/Contents/Resources/codex",
+            "/Applications/ChatGPT.app/Contents/Resources/codex-cli/CodexCLI.app/Contents/MacOS/codex",
             "\(NSHomeDirectory())/Applications/Codex.app/Contents/Resources/codex"
         ]
         .map { URL(fileURLWithPath: $0, isDirectory: false) }

@@ -1,0 +1,13 @@
+<!doctype html>
+<html lang="hu">
+<meta charset="utf-8">
+<title>OpenClicky hirdetéskitöltő</title>
+<style>
+  body { min-width: 290px; font: 14px system-ui; padding: 14px; }
+  label, output, button { display: block; margin: 10px 0; }
+</style>
+<label>OpenClicky hirdetésfájl <input id="draft" type="file" accept=".json,application/json"></label>
+<button id="fill" disabled>Kitöltés az aktív űrlapon</button>
+<output id="result" aria-live="polite"></output>
+<script src="popup.js"></script>
+</html>

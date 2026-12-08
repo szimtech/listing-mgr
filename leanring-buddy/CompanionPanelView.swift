@@ -929,6 +929,12 @@ struct CompanionPanelView: View {
                 Spacer()
 
                 footerIconButton(
+                    systemImageName: "tag",
+                    helpText: "Hirdetésfeladás",
+                    action: { ListingWindow.shared.show() }
+                )
+
+                footerIconButton(
                     systemImageName: "gearshape.fill",
                     helpText: "Settings",
                     action: { showSettingsPanel() }
@@ -1225,6 +1231,12 @@ struct CompanionPanelView: View {
                             action: { onOpenMemory() }
                         )
                     }
+
+                    footerIconButton(
+                        systemImageName: "tag",
+                        helpText: "Hirdetésfeladás",
+                        action: { ListingWindow.shared.show() }
+                    )
 
                     if companionManager.hasCompletedOnboarding && companionManager.allPermissionsGranted {
                         footerIconButton(

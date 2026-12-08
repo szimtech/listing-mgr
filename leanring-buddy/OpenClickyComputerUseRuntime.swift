@@ -1092,3 +1092,455 @@ enum OpenClickySkyLightEventPost {
         return nil
     }
 }
+
+extension OpenClickyNativeComputerUseController {
+    enum ListingField {
+        case title, description, price, brand, model, location
+
+        var labels: [String] {
+            switch self {
+            case .title: ["Hirdetés neve", "Hirdetés címe", "Cím"]
+            case .description: ["Leírás"]
+            case .price: ["Ár (bruttó)", "Ár"]
+            case .brand: ["Márka"]
+            case .model: ["Modell", "Típus"]
+            case .location: ["Település", "Város", "Helység"]
+            }
+        }
+    }
+
+    /// Scope accessibility writes to the selected, matching Chrome listing page.
+    static func fillListing(at url: URL, values: [ListingField: String]) async throws -> [String] {
+        let (page, chrome) = try listingPage(at: url)
+        let nodes = listingNodes(in: page, limit: 2200)
+        let roles = ["AXTextField", "AXTextArea", "AXIncrementor"]
+        var result: [String] = []
+        for field in [ListingField.title, .description, .price, .brand, .model, .location] {
+            guard let text = values[field], !text.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty else { continue }
+            let labels = field.labels.map(normalizedListingLabel)
+            let matches = nodes.enumerated().compactMap { index, node -> AXUIElement? in
+                guard roles.contains(listingString(node, kAXRoleAttribute)),
+                      (listingAttribute(node, kAXEnabledAttribute) as? Bool) != false else { return nil }
+                let ownLabels = [kAXTitleAttribute, kAXDescriptionAttribute, kAXPlaceholderValueAttribute]
+                    .map { normalizedListingLabel(listingString(node, $0)) }
+                if ownLabels.contains(where: labels.contains) { return node }
+                let previous = nodes.prefix(index).suffix(4).reversed()
+                for sibling in previous {
+                    let role = listingString(sibling, kAXRoleAttribute)
+                    if roles.contains(role) { break }
+                    guard role == "AXStaticText" || role == "AXLink" else { continue }
+                    let names = [kAXTitleAttribute, kAXValueAttribute]
+                        .map { normalizedListingLabel(listingString(sibling, $0)) }
+                    if names.contains(where: labels.contains) { return node }
+                }
+                return nil
+            }
+            let titleFields = field == .title && url.path == "/ai/form/0"
+                && listingURL(page)?.path == "/ai/form/0" && matches.isEmpty
+                ? nodes.filter { node in
+                    listingString(node, kAXRoleAttribute) == "AXTextField" && isListingValueSettable(node)
+                }
+                : matches
+            guard titleFields.count == 1, let node = titleFields.first else { continue }
+            let current = listingString(node, kAXValueAttribute).trimmingCharacters(in: .whitespacesAndNewlines)
+            guard current.isEmpty else { continue }
+            _ = AXUIElementSetAttributeValue(node, kAXFocusedAttribute as CFString, kCFBooleanTrue)
+            guard AXUIElementSetAttributeValue(node, kAXValueAttribute as CFString, text as CFString) == .success else {
+                continue
+            }
+            let expected = text.trimmingCharacters(in: .whitespacesAndNewlines)
+            for _ in 0..<8 {
+                if listingString(node, kAXValueAttribute).trimmingCharacters(in: .whitespacesAndNewlines) == expected {
+                    result.append(field.labels[0])
+                    break
+                }
+                try await Task.sleep(for: .milliseconds(90))
+            }
+        }
+        if !result.isEmpty { chrome.activate() }
+        return result
+    }
+
+    struct ListingCategoryStep {
+        let path: [String]
+        let options: [String]
+        let hasSelection: Bool
+    }
+
+    static func hardveraproCategoryStep(at url: URL) throws -> ListingCategoryStep {
+        let (page, _) = try listingPage(at: url)
+        let group = try hardveraproCategoryGroup(in: page)
+        let nodes = listingNodes(in: group, limit: 150)
+        let buttons = nodes.filter { listingString($0, kAXRoleAttribute) == "AXButton" }
+            .map(listingButtonName).filter { !$0.isEmpty }
+        let hasSelection = nodes.contains { node in
+            [kAXValueAttribute, kAXTitleAttribute, kAXDescriptionAttribute].contains { attribute in
+                normalizedListingLabel(listingString(node, attribute)).contains("kategoria kivalasztva")
+            }
+        }
+        let crumbCount = buttons.prefix(while: { $0.hasSuffix("/") }).count
+        let path = buttons.prefix(crumbCount).map {
+            $0.trimmingCharacters(in: CharacterSet.whitespaces.union(CharacterSet(charactersIn: "/")))
+        }
+        let remaining = Array(buttons.dropFirst(crumbCount))
+        if hasSelection && !buttons.isEmpty {
+            return ListingCategoryStep(path: path + remaining, options: [], hasSelection: true)
+        }
+        return ListingCategoryStep(path: path, options: remaining, hasSelection: false)
+    }
+
+    static func chooseHardveraproCategory(_ option: String, at url: URL) throws {
+        let (page, chrome) = try listingPage(at: url)
+        let group = try hardveraproCategoryGroup(in: page)
+        let matches = listingNodes(in: group, limit: 150).filter {
+            listingString($0, kAXRoleAttribute) == "AXButton"
+                && listingButtonName($0) == option
+        }
+        guard matches.count == 1, let button = matches.first else { throw ListingInputError.category }
+        if AXUIElementPerformAction(button, kAXPressAction as CFString) != .success {
+            guard let position = listingAttribute(button, kAXPositionAttribute),
+                  let size = listingAttribute(button, kAXSizeAttribute),
+                  CFGetTypeID(position) == AXValueGetTypeID(),
+                  CFGetTypeID(size) == AXValueGetTypeID() else { throw ListingInputError.category }
+            var point = CGPoint.zero
+            var dimensions = CGSize.zero
+            guard AXValueGetValue(position as! AXValue, .cgPoint, &point),
+                  AXValueGetValue(size as! AXValue, .cgSize, &dimensions),
+                  dimensions.width > 0, dimensions.height > 0,
+                  NSWorkspace.shared.frontmostApplication?.processIdentifier == chrome.processIdentifier
+            else { throw ListingInputError.category }
+            try OpenClickyComputerUseMouseInput.leftClick(at: CGPoint(
+                x: point.x + dimensions.width / 2, y: point.y + dimensions.height / 2
+            ))
+        }
+    }
+
+    static func hardveraproProductText(at url: URL) throws -> String {
+        let (page, _) = try listingPage(at: url)
+        let nodes = listingNodes(in: page, limit: 1500)
+        var values: [String] = []
+        for label in ["Hirdetés címe", "Leírás"] {
+            guard let index = nodes.firstIndex(where: { listingNodeHasLabel($0, label) }) else { continue }
+            if let field = nodes.dropFirst(index + 1).prefix(9).first(where: {
+                ["AXTextField", "AXTextArea"].contains(listingString($0, kAXRoleAttribute))
+            }) {
+                let value = listingString(field, kAXValueAttribute)
+                if !value.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty { values.append(value) }
+            }
+        }
+        return values.joined(separator: "\n")
+    }
+
+    private static func listingButtonName(_ node: AXUIElement) -> String {
+        [kAXTitleAttribute, kAXDescriptionAttribute, kAXValueAttribute]
+            .map { listingString(node, $0).trimmingCharacters(in: .whitespacesAndNewlines) }
+            .first(where: { !$0.isEmpty }) ?? ""
+    }
+
+    private static func hardveraproCategoryGroup(in page: AXUIElement) throws -> AXUIElement {
+        let nodes = listingNodes(in: page, limit: 1500)
+        guard let index = nodes.firstIndex(where: { listingNodeHasLabel($0, "Kategória") }),
+              nodes.indices.contains(index + 1),
+              listingString(nodes[index + 1], kAXRoleAttribute) == "AXGroup" else {
+            throw ListingInputError.category
+        }
+        return nodes[index + 1]
+    }
+
+    private static func listingNodeHasLabel(_ node: AXUIElement, _ label: String) -> Bool {
+        guard listingString(node, kAXRoleAttribute) == "AXStaticText" else { return false }
+        let labels = [kAXValueAttribute, kAXTitleAttribute].map { listingString(node, $0) }
+        return labels.contains(label)
+    }
+
+    static func continueJofogasDraft(at url: URL) async throws {
+        let (page, _) = try listingPage(at: url)
+        guard listingURL(page)?.path == "/ai/form/0" else { return }
+        let buttons = listingNodes(in: page, limit: 900).filter {
+            listingString($0, kAXRoleAttribute) == "AXButton" && listingButtonName($0) == "Folytatás"
+        }
+        if buttons.count == 1, let button = buttons.first {
+            guard AXUIElementPerformAction(button, kAXPressAction as CFString) == .success else {
+                throw ListingInputError.category
+            }
+            try await Task.sleep(for: .milliseconds(500))
+        }
+    }
+
+    static func jofogasCategoryStep(at url: URL) throws -> ListingCategoryStep {
+        let (page, _) = try listingPage(at: url)
+        let (options, summary) = try jofogasCategoryNodes(in: page)
+        let path = summary?.split(separator: ">").map {
+            $0.trimmingCharacters(in: .whitespacesAndNewlines)
+        } ?? []
+        return ListingCategoryStep(path: path, options: options.map(\.0), hasSelection: !path.isEmpty)
+    }
+
+    static func chooseJofogasCategory(_ option: String, at url: URL) async throws {
+        let (page, chrome) = try listingPage(at: url)
+        let (options, _) = try jofogasCategoryNodes(in: page)
+        let matches = options.filter { $0.0 == option }
+        guard matches.count == 1, let (_, node) = matches.first else { throw ListingInputError.category }
+        if AXUIElementPerformAction(node, kAXPressAction as CFString) == .success { return }
+
+        chrome.activate()
+        _ = AXUIElementPerformAction(node, "AXScrollToVisible" as CFString)
+        try await Task.sleep(for: .milliseconds(180))
+        let (currentPage, _) = try listingPage(at: url)
+        let (currentOptions, _) = try jofogasCategoryNodes(in: currentPage)
+        guard currentOptions.map(\.0) == options.map(\.0),
+              let target = currentOptions.first(where: { $0.0 == option })?.1,
+              NSWorkspace.shared.frontmostApplication?.processIdentifier == chrome.processIdentifier,
+              let position = listingAttribute(target, kAXPositionAttribute),
+              let size = listingAttribute(target, kAXSizeAttribute),
+              CFGetTypeID(position) == AXValueGetTypeID(),
+              CFGetTypeID(size) == AXValueGetTypeID() else { throw ListingInputError.category }
+        var point = CGPoint.zero
+        var dimensions = CGSize.zero
+        guard AXValueGetValue(position as! AXValue, .cgPoint, &point),
+              AXValueGetValue(size as! AXValue, .cgSize, &dimensions),
+              dimensions.width > 0, dimensions.height > 0 else { throw ListingInputError.category }
+        let center = CGPoint(x: point.x + dimensions.width / 2, y: point.y + dimensions.height / 2)
+        var atPoint: AXUIElement?
+        let application = AXUIElementCreateApplication(chrome.processIdentifier)
+        guard AXUIElementCopyElementAtPosition(application, Float(center.x), Float(center.y), &atPoint) == .success,
+              let atPoint, CFEqual(atPoint, target)
+                || listingElement(listingAttribute(target, kAXParentAttribute)).map({ CFEqual($0, atPoint) }) == true
+        else { throw ListingInputError.category }
+        try OpenClickyComputerUseMouseInput.leftClick(at: center)
+    }
+
+    private static func jofogasCategoryNodes(in page: AXUIElement) throws
+        -> (options: [(String, AXUIElement)], summary: String?) {
+        let nodes = listingNodes(in: page, limit: 1800)
+        guard let label = nodes.first(where: { listingNodeHasLabel($0, "Kategória") }),
+              let parent = listingElement(listingAttribute(label, kAXParentAttribute)),
+              let siblings = listingAttribute(parent, kAXChildrenAttribute) as? [AXUIElement],
+              let index = siblings.firstIndex(where: { CFEqual($0, label) }) else {
+            throw ListingInputError.category
+        }
+        let following = siblings.dropFirst(index + 1)
+        let lists = following.prefix { listingString($0, kAXRoleAttribute) == "AXList" }
+        if let optionsList = lists.last {
+            let options = listingNodes(in: optionsList, limit: 180)
+            let links = options.filter { listingString($0, kAXRoleAttribute) == "AXLink" }
+            let candidates = links.isEmpty
+                ? options.filter { listingString($0, kAXRoleAttribute) == "AXStaticText" }
+                : links
+            let values = candidates.compactMap { node -> (String, AXUIElement)? in
+                let texts = listingNodes(in: node, limit: 12).map { listingButtonName($0) }
+                guard let name = texts.reversed().first(where: {
+                    $0.unicodeScalars.contains(where: CharacterSet.letters.contains)
+                }) else { return nil }
+                return (name, node)
+            }
+            guard !values.isEmpty else { throw ListingInputError.category }
+            return (values, nil)
+        }
+        for item in following.prefix(3) {
+            let summary = listingNodes(in: item, limit: 15).map { listingButtonName($0) }
+                .first { $0.contains(">") }
+            if let summary { return ([], summary) }
+        }
+        throw ListingInputError.category
+    }
+
+    static func focusListingPage(at url: URL, tabTitle: String, openIfMissing: Bool = false) async throws {
+        if (try? listingPage(at: url)) != nil { return }
+        guard AXIsProcessTrusted() else { throw ListingInputError.accessibility }
+
+        if let chrome = NSRunningApplication.runningApplications(withBundleIdentifier: "com.google.Chrome").first {
+            let application = AXUIElementCreateApplication(chrome.processIdentifier)
+            let windows = listingAttribute(application, kAXWindowsAttribute) as? [AXUIElement] ?? []
+            let matches: [(AXUIElement, AXUIElement)] = windows.flatMap { window in
+                let tabGroups = listingNodes(in: window, limit: 2500).filter {
+                    listingString($0, kAXRoleAttribute) == "AXTabGroup"
+                }
+                let tabs = tabGroups.flatMap { group in
+                    listingAttribute(group, kAXTabsAttribute) as? [AXUIElement]
+                        ?? listingAttribute(group, kAXChildrenAttribute) as? [AXUIElement] ?? []
+                }
+                return tabs.filter { node in
+                    [kAXTitleAttribute, kAXDescriptionAttribute, kAXHelpAttribute].contains { key in
+                        let name = listingString(node, key)
+                        return name == tabTitle || name.hasPrefix(tabTitle + " – ")
+                    }
+                }.map { (window, $0) }
+            }
+            if matches.count == 1, let (window, tab) = matches.first {
+                chrome.activate()
+                _ = AXUIElementPerformAction(window, kAXRaiseAction as CFString)
+                if AXUIElementPerformAction(tab, kAXPressAction as CFString) != .success {
+                    _ = AXUIElementSetAttributeValue(tab, kAXValueAttribute as CFString, kCFBooleanTrue)
+                }
+                if try await waitForListingPage(at: url) { return }
+                throw ListingInputError.page
+            }
+            if matches.count > 1 { throw ListingInputError.multiplePages }
+        }
+
+        guard openIfMissing else { throw ListingInputError.page }
+        guard let chromeURL = NSWorkspace.shared.urlForApplication(withBundleIdentifier: "com.google.Chrome") else {
+            throw ListingInputError.chrome
+        }
+        let configuration = NSWorkspace.OpenConfiguration()
+        configuration.activates = true
+        _ = try await NSWorkspace.shared.open([url], withApplicationAt: chromeURL, configuration: configuration)
+        guard try await waitForListingPage(at: url) else { throw ListingInputError.openedPage }
+    }
+
+    private static func waitForListingPage(at url: URL) async throws -> Bool {
+        for _ in 0..<32 {
+            if (try? listingPage(at: url)) != nil { return true }
+            try await Task.sleep(for: .milliseconds(150))
+        }
+        return false
+    }
+
+    static func checkListingPublication(at url: URL, title: String) throws {
+        _ = try verifiedPublicationButton(at: url, title: title)
+    }
+
+    static func submitVerifiedListing(at url: URL, title: String) throws {
+        let button = try verifiedPublicationButton(at: url, title: title)
+        guard AXUIElementPerformAction(button, kAXPressAction as CFString) == .success else {
+            throw ListingInputError.publication
+        }
+    }
+
+    private static func verifiedPublicationButton(at url: URL, title: String) throws -> AXUIElement {
+        let (page, _) = try listingPage(at: url)
+        let nodes = listingNodes(in: page, limit: 2500)
+        let expected = title.trimmingCharacters(in: .whitespacesAndNewlines)
+        guard !expected.isEmpty,
+              nodes.contains(where: { node in
+                  ["AXTextField", "AXStaticText", "AXHeading"].contains(listingString(node, kAXRoleAttribute))
+                      && [kAXValueAttribute, kAXTitleAttribute].contains { key in
+                          listingString(node, key).trimmingCharacters(in: .whitespacesAndNewlines) == expected
+                      }
+              }) else { throw ListingInputError.publicationTitle }
+
+        if url.host == "hardverapro.hu" {
+            let category = try hardveraproCategoryStep(at: url)
+            guard category.hasSelection else { throw ListingInputError.category }
+            guard let section = nodes.firstIndex(where: { listingNodeHasLabel($0, "Hirdetés fajtája") }) else {
+                throw ListingInputError.publicationFee
+            }
+            let nearby = Array(nodes.dropFirst(section + 1).prefix(16))
+            guard let radio = nearby.firstIndex(where: { listingString($0, kAXRoleAttribute) == "AXRadioButton" }),
+                  listingString(nearby[radio], kAXValueAttribute) == "1",
+                  nearby.dropFirst(radio + 1).prefix(4).contains(where: {
+                      normalizedListingLabel(listingString($0, kAXValueAttribute)).hasPrefix("ingyenes")
+                        || normalizedListingLabel(listingString($0, kAXTitleAttribute)).hasPrefix("ingyenes")
+                  }) else { throw ListingInputError.publicationFee }
+        }
+
+        let buttons = nodes.filter { node in
+            listingString(node, kAXRoleAttribute) == "AXButton"
+                && (listingAttribute(node, kAXEnabledAttribute) as? Bool) != false
+                && normalizedListingLabel(listingButtonName(node)).trimmingCharacters(in: CharacterSet(charactersIn: "!"))
+                    == "feladom a hirdetest"
+        }
+        guard buttons.count == 1, let button = buttons.first else { throw ListingInputError.publication }
+        return button
+    }
+
+    private static func listingPage(at url: URL) throws -> (AXUIElement, NSRunningApplication) {
+        guard AXIsProcessTrusted() else {
+            throw ListingInputError.accessibility
+        }
+        let browser = NSRunningApplication.runningApplications(withBundleIdentifier: "com.google.Chrome")
+        guard browser.count == 1, let chrome = browser.first else { throw ListingInputError.chrome }
+        let application = AXUIElementCreateApplication(chrome.processIdentifier)
+        guard let window = listingElement(listingAttribute(application, kAXFocusedWindowAttribute))
+                ?? listingElement(listingAttribute(application, kAXMainWindowAttribute))
+                ?? (listingAttribute(application, kAXWindowsAttribute) as? [AXUIElement])?.first else {
+            throw ListingInputError.chrome
+        }
+        let pageCandidates = listingNodes(in: window, limit: 1500).filter { node in
+            guard listingString(node, kAXRoleAttribute) == "AXWebArea",
+                  let page = listingURL(node), page.scheme == "https",
+                  page.host?.replacingOccurrences(of: "^www\\.", with: "", options: .regularExpression)
+                    == url.host?.replacingOccurrences(of: "^www\\.", with: "", options: .regularExpression)
+            else { return false }
+            if url.path == "/ai/form/0" {
+                return page.path.range(of: #"^/ai/form/[0-9]+/?$"#, options: .regularExpression) != nil
+            }
+            return page.path == url.path
+        }
+        guard pageCandidates.count == 1, let page = pageCandidates.first else {
+            throw ListingInputError.page
+        }
+
+        return (page, chrome)
+    }
+
+    private enum ListingInputError: LocalizedError {
+        case accessibility, chrome, page, multiplePages, openedPage, category, publication, publicationTitle, publicationFee
+
+        var errorDescription: String? {
+            switch self {
+            case .accessibility:
+                "A Chrome kitöltéséhez engedélyezd az OpenClickyt a Rendszerbeállítások → Adatvédelem és biztonság → Kisegítő lehetőségek alatt."
+            case .chrome:
+                "Nyisd meg a Google Chrome-ot a bejelentkezett fiókoddal."
+            case .page:
+                "Válaszd ki a piactér bejelentkezett feladási lapját a Chrome-ban, majd próbáld újra."
+            case .multiplePages:
+                "Több feladási lapot találtam ehhez a piactérhez. Kattints a kívánt piszkozat fülére a Chrome-ban."
+            case .openedPage:
+                "A feladási címet megnyitottam Chrome-ban. Ellenőrizd, hogy be vagy-e jelentkezve, és látható-e az űrlap."
+            case .category:
+                "A HardverApró végkategóriája nincs kiválasztva vagy nem olvasható."
+            case .publication:
+                "Az aktív lépésen nem található egyértelmű, használható Feladom a hirdetést gomb."
+            case .publicationTitle:
+                "Az aktív űrlapon nem ellenőrizhető az OpenClickyben megadottal azonos cím."
+            case .publicationFee:
+                "A HardverAprón nem igazolható, hogy az ingyenes feladási mód van kiválasztva."
+            }
+        }
+    }
+
+    private static func isListingValueSettable(_ node: AXUIElement) -> Bool {
+        var settable: DarwinBoolean = false
+        return AXUIElementIsAttributeSettable(node, kAXValueAttribute as CFString, &settable) == .success
+            && settable.boolValue
+    }
+
+    private static func listingAttribute(_ node: AXUIElement, _ name: String) -> CFTypeRef? {
+        var value: CFTypeRef?
+        return AXUIElementCopyAttributeValue(node, name as CFString, &value) == .success ? value : nil
+    }
+
+    private static func listingElement(_ value: CFTypeRef?) -> AXUIElement? {
+        guard let value, CFGetTypeID(value) == AXUIElementGetTypeID() else { return nil }
+        return (value as! AXUIElement)
+    }
+
+    private static func listingString(_ node: AXUIElement, _ name: String) -> String {
+        let value = listingAttribute(node, name)
+        return value as? String ?? (value as? NSNumber)?.stringValue ?? ""
+    }
+
+    private static func listingURL(_ node: AXUIElement) -> URL? {
+        let value = listingAttribute(node, kAXURLAttribute)
+        return value as? URL ?? (value as? String).flatMap(URL.init(string:))
+    }
+
+    private static func listingNodes(in root: AXUIElement, limit: Int) -> [AXUIElement] {
+        var nodes: [AXUIElement] = []
+        var pending = [root]
+        while nodes.count < limit, let node = pending.popLast() {
+            nodes.append(node)
+            let children = listingAttribute(node, kAXChildrenAttribute) as? [AXUIElement] ?? []
+            pending.append(contentsOf: children.reversed())
+        }
+        return nodes
+    }
+
+    private static func normalizedListingLabel(_ text: String) -> String {
+        text.folding(options: [.diacriticInsensitive, .caseInsensitive], locale: Locale(identifier: "hu"))
+            .trimmingCharacters(in: CharacterSet.whitespacesAndNewlines.union(CharacterSet(charactersIn: ":*")))
+    }
+}

@@ -1,3 +1,21 @@
+# OpenClicky hirdetésfeladás
+
+Egy hirdetési piszkozat kitöltése a Jófogás és a HardverApró meglévő Chrome-munkamenetében. A macOS-app megkeresi a feladási lapokat, kitölti az azonosítható mezőket, és a piactér élő kategóriafájából választ. Az éles, több piacteres beküldés nincs végponttól végpontig igazolva.
+
+## Fejlesztés másik Macen
+
+1. Klónozd ezt a privát repót, és nyisd meg a `leanring-buddy.xcodeproj` projektet Xcode-ban. A jelenlegi cél macOS 15.6 vagy újabb.
+2. Futtasd az OpenClicky targetet, jelentkezz be a két piactérre Chrome-ban, és engedélyezd az OpenClickyt a macOS Kisegítő lehetőségeknél.
+3. A címjavaslathoz és a kategóriaválasztás tartalékágához használható a ChatGPT-fiókkal bejelentkezett helyi Codex. A Decisions API beállításához opcionálisan add meg az `OPENAI_API_KEY` értéket a `~/.config/openclicky/secrets.env` fájlban. A hitelesítő adatok a repón kívül maradnak.
+
+## Javasolt irány a következő verzióhoz
+
+A közös piszkozatot a Chrome oldalsávjába érdemes áttenni. Egy Manifest V3-bővítmény a Jófogás és a HardverApró lapjain közvetlenül tudná kezelni a mezőket, a kategóriafát és a fotókat. A kiindulópont az [examples/listing-chrome](examples/listing-chrome) mappában lévő fájlimportos prototípus.
+
+A bővítményben maradna a piacterenkénti előnézet és a feladás állapota. Ha a ChatGPT-fiókkal bejelentkezett Codexet is megtartjuk, egy kis, Chrome Native Messaginget használó helyi segéd végezheti a modellhívásokat. Az API-kulcs a helyi segéd konfigurációjába kerülne.
+
+---
+
 # OpenClicky
 
 OpenClicky is a native macOS menu-bar companion by Jason Kneen. It hosts Clicky, an AI companion that provides push-to-talk voice help, screen-aware responses, image gallery views, local agent work, and a cursor overlay for pointing at UI elements.

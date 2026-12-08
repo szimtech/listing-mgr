@@ -33,13 +33,13 @@ nonisolated enum OpenClickyModelCatalog {
     /// Fast conversational responder. Used for the always-on voice loop —
     /// hears you, decides whether to delegate, narrates progress.
     /// Haiku 4.5 has ~150-250ms TTFT vs ~400-600ms for Sonnet.
-    static let defaultVoiceResponseModelID = "claude-haiku-4-5"
+    static let defaultVoiceResponseModelID = "gpt-6.2-sol"
     static let defaultSpeechModelID = "gpt-realtime-2"
     /// Heavier model used when the voice responder delegates a coding/agent task.
     /// Coding work goes here; the voice path stays on the fast model.
     static let defaultDelegationModelID = "claude-sonnet-4-6"
     static let defaultComputerUseModelID = "claude-sonnet-4-6"
-    static let defaultCodexActionsModelID = "gpt-5.4"
+    static let defaultCodexActionsModelID = "gpt-6.2-sol"
 
     /// Resolves the delegation model — falls back to a sensible coder
     /// when the user hasn't picked one explicitly.
@@ -57,6 +57,7 @@ nonisolated enum OpenClickyModelCatalog {
         OpenClickyModelOption(id: "claude-haiku-4-5", label: "Claude Haiku", provider: .anthropic, maxOutputTokens: 1_200),
         OpenClickyModelOption(id: "claude-sonnet-4-6", label: "Claude Sonnet", provider: .anthropic, maxOutputTokens: 1_200),
         OpenClickyModelOption(id: "claude-opus-4-6", label: "Claude Opus", provider: .anthropic, maxOutputTokens: 1_200),
+        OpenClickyModelOption(id: "gpt-6.2-sol", label: "GPT-6.2 Sol", provider: .codex, maxOutputTokens: 1_200),
         OpenClickyModelOption(id: "gpt-5.5", label: "GPT-5.5", provider: .openAI, maxOutputTokens: 1_200),
         OpenClickyModelOption(id: "gpt-5.4", label: "GPT-5.4", provider: .openAI, maxOutputTokens: 1_200),
         OpenClickyModelOption(id: "gpt-5.4-mini", label: "GPT-5.4 Mini", provider: .openAI, maxOutputTokens: 1_200),
@@ -78,6 +79,7 @@ nonisolated enum OpenClickyModelCatalog {
     static let computerUseModels: [OpenClickyModelOption] = [
         OpenClickyModelOption(id: "claude-sonnet-4-6", label: "Claude Sonnet", provider: .anthropic, maxOutputTokens: 64_000),
         OpenClickyModelOption(id: "claude-opus-4-6", label: "Claude Opus", provider: .anthropic, maxOutputTokens: 128_000),
+        OpenClickyModelOption(id: "gpt-6.2-sol", label: "GPT-6.2 Sol", provider: .codex, maxOutputTokens: 128_000),
         OpenClickyModelOption(id: "gpt-5.5", label: "GPT-5.5", provider: .codex, maxOutputTokens: 128_000),
         OpenClickyModelOption(id: "gpt-5.4", label: "GPT-5.4", provider: .codex, maxOutputTokens: 128_000),
         OpenClickyModelOption(id: "gpt-5.4-mini", label: "GPT-5.4 Mini", provider: .codex, maxOutputTokens: 128_000),
@@ -85,6 +87,7 @@ nonisolated enum OpenClickyModelCatalog {
     ]
 
     static let codexActionsModels: [OpenClickyModelOption] = [
+        OpenClickyModelOption(id: "gpt-6.2-sol", label: "GPT-6.2 Sol", provider: .openAI, maxOutputTokens: 128_000),
         OpenClickyModelOption(id: "gpt-5.5", label: "GPT-5.5", provider: .openAI, maxOutputTokens: 128_000),
         OpenClickyModelOption(id: "gpt-5.4", label: "GPT-5.4", provider: .openAI, maxOutputTokens: 128_000),
         OpenClickyModelOption(id: "gpt-5.4-mini", label: "GPT-5.4 Mini", provider: .openAI, maxOutputTokens: 128_000),

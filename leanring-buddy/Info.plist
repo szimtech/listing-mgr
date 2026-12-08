@@ -30,6 +30,10 @@
 		<key>NSAllowsLocalNetworking</key>
 		<true/>
 	</dict>
+	<key>NSMicrophoneUsageDescription</key>
+	<string>Az OpenClicky a diktáláshoz használja a mikrofont.</string>
+	<key>NSSpeechRecognitionUsageDescription</key>
+	<string>Az OpenClicky az Apple beszédfelismerésével írja le a diktált szöveget.</string>
 	<key>NSScreenCaptureUsageDescription</key>
 	<string>OpenClicky needs screen recording access to see your screen and help you.</string>
 	<key>SUAllowsAutomaticUpdates</key>
@@ -45,6 +49,6 @@
 	<key>SUScheduledCheckInterval</key>
 	<integer>86400</integer>
 	<key>VoiceTranscriptionProvider</key>
-	<string>automatic</string>
+	<string>apple</string>
 </dict>
 </plist>

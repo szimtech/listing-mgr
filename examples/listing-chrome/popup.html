@@ -14,6 +14,24 @@ fieldset label { display: block; }
 output { display: block; margin-block: 12px; white-space: pre-wrap; }
 </style>
 <h1>Hirdetésfeladás</h1>
+<details id="research-settings">
+  <summary>Exa beállítása</summary>
+  <label>Exa API-kulcs ehhez a böngészőmunkamenethez <input id="exa-key" type="password" autocomplete="off"></label>
+  <a href="https://dashboard.exa.ai/" target="_blank" rel="noopener noreferrer">Exa kezelőpult</a>
+</details>
+<form id="searches">
+  <fieldset>
+    <legend>Vételi keresések</legend>
+    <label>Mentett keresés <select id="saved-search"><option value="">Új keresés</option></select></label>
+    <label>Mit keresel? <input name="query" required maxlength="200" placeholder="MacBook Pro M1, 16 GB RAM"></label>
+    <label>Árplafon (Ft) <input name="budget" type="number" min="1" step="1"></label>
+    <button type="submit">Ajánlatok keresése</button>
+    <button type="button" id="save-search">Keresés mentése</button>
+    <button type="button" id="delete-search" disabled>Törlés</button>
+    <output id="search-status" aria-live="polite"></output>
+    <ol id="search-results"></ol>
+  </fieldset>
+</form>
 <form id="draft">
   <label>Fotók (JPEG, PNG vagy WebP) <input id="photos" type="file" accept="image/jpeg,image/png,image/webp" multiple></label>
   <output id="photo-status"></output>
@@ -26,9 +44,13 @@ output { display: block; margin-block: 12px; white-space: pre-wrap; }
       <option value="higher">Magasabb ár</option>
     </select></label>
     <button type="button" id="prepare">Előkészítés a leírásból</button>
-    <button type="button" id="research">Kutatáskérés másolása és ChatGPT megnyitása</button>
+    <button type="button" id="research">Hasonló hirdetések keresése és árjavaslat</button>
+    <output id="research-status" aria-live="polite"></output>
+    <details><summary>Fotó és leírás előkészítése ChatGPT-ben</summary>
+    <button type="button" id="prepare-chat">Előkészítési kérés másolása és ChatGPT megnyitása</button>
     <label>ChatGPT válasza (JSON) <textarea id="suggestion" placeholder="Illeszd be a ChatGPT strukturált válaszát"></textarea></label>
-    <button type="button" id="apply-suggestion">Javaslat és ár alkalmazása</button>
+    <button type="button" id="apply-suggestion">Hirdetésjavaslat alkalmazása</button>
+    </details>
     <ul id="comparables"></ul>
   </fieldset>
   <label>Cím <input name="title" required maxlength="70"></label>
@@ -50,5 +72,6 @@ output { display: block; margin-block: 12px; white-space: pre-wrap; }
   <button id="fill" disabled>Kijelölt űrlapok előkészítése</button>
 </form>
 <output id="result" aria-live="polite"></output>
+<script src="search.js"></script>
 <script src="popup.js"></script>
 </html>

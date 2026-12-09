@@ -14,9 +14,15 @@ A [Chrome-bővítmény](examples/listing-chrome) önállóan fut Chrome 116 vagy
 
 A közös szöveges piszkozat a böngészőprofilban tárolódik. A fotókat a bővítmény a böngészőmunkamenet végéig őrzi. A két piactérhez jelentkezz be ugyanabban a böngészőprofilban. A kijelölt űrlapok előkészítése megkeresi a nyitott feladási lapokat, szükség esetén megnyitja őket, és a felismerhető üres mezőket tölti ki. Többlépéses űrlapnál a következő lépésen ismét futtatható. Ellenőrizd a fotókat, a kategóriát és a kötelező mezőket a piactér felületén, majd ott küldd be a hirdetést.
 
-A Hirdetéskezelő oldalsávban a leírásból helyben előkészíthető a cím és az egyértelműen megadott állapot. Fotóelemzéshez és internetes árkutatáshoz a bővítmény előállít egy kérést, megnyitja a ChatGPT-t, és fogadja az onnan visszamásolt JSON-javaslatot. A fotókat a felhasználó csatolja a ChatGPT-be, ha szeretné elemeztetni őket. Az árjavaslat legalább három különböző, linkelt forintárból készül. A három eladási cél az alsó kvartilist, a mediánt és a felső kvartilist használja. A megadott mezők megmaradnak, az ajánlatok forrásai az oldalsávban megnyithatók.
+A Hirdetéskezelő oldalsávban a leírásból helyben előkészíthető a cím és az egyértelműen megadott állapot. A fotóelemzéshez külön megnyitható a ChatGPT, ahonnan a szöveges hirdetésjavaslat visszailleszthető.
 
-A beírt kategórianév szabványos legördülő mezőben választható ki. Az egyedi piactéri kategóriafák és az automatikus ChatGPT-adatátadás további fejlesztés.
+### Árkutatás és vételi keresések
+
+Az oldalsáv Exa beállításainál add meg a saját Exa API-kulcsodat. A kulcs csak az aktuális Chrome-munkamenetben tárolódik, és az Exa keresési végpontjához kerül. Az eladási árkutatás a termék megnevezése, modellje és állapota alapján keres a Jófogáson és a HardverAprón. Legalább három, egyértelműen azonosítható forintárnál a sürgős, kiegyensúlyozott és magasabb eladási cél rendre az alsó kvartilist, a mediánt és a felső kvartilist használja.
+
+A vételi keresések névvel és opcionális forintban megadott árplafonnal menthetők, újrafuttathatók, szerkeszthetők és törölhetők. Az ismert árú találatok a legolcsóbbtól indulnak. Az árplafon feletti ismert árú találatok kimaradnak, a bizonytalan árú találatok külön jelöléssel látszanak. Az Exa találati kivonata időközben elavulhat, ezért a forráslinken ellenőrizd az árat, a termék egyezését és az elérhetőséget.
+
+A beírt kategórianév szabványos legördülő mezőben választható ki. Az egyedi piactéri kategóriafák kezelése további fejlesztés.
 
 ---
 

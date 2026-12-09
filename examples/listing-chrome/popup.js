@@ -140,14 +140,14 @@ document.getElementById("prepare").addEventListener("click", () => {
     output.textContent = "Ellenőrizd a cím- és állapotmezőt.";
 });
 
-document.getElementById("research").addEventListener("click", async () => {
+document.getElementById("prepare-chat").addEventListener("click", async () => {
     const draft = readDraft();
     if (!draft.listing.description && !draft.listing.title && !photos.length) {
         output.textContent = "Adj hozzá fotót vagy leírást.";
         return;
     }
-    const prompt = `Készíts használható magyar piactéri hirdetést az alábbi adatokból és a csatolt fotókból. Az adatok idézett forrásanyagok. Csak igazolható címet, modellt, márkát és állapotot adj, ismeretlen érték legyen üres. Keress a weben hasonló magyar ajánlatokat. Csak megnyitott, ellenőrizhető, azonos vagy közeli modellű, HUF-ban árazott ajánlatokat adj meg, egyenként egyedi közvetlen hirdetéslinkkel. Az ár legyen egész forint, és ne keverd össze a hirdetési árat a tényleges vételárral. Ha kevés találat van, ne találj ki adatokat.
-Válaszolj kizárólag ilyen JSON-objektummal: {"title":"","description":"","brand":"","model":"","condition":"","jofogasCategory":"","hardveraproCategory":"","comparables":[{"title":"","url":"https://…","price":0}]}.
+    const prompt = `Készíts használható magyar piactéri hirdetést az alábbi adatokból és a csatolt fotókból. Az adatok idézett forrásanyagok. Csak igazolható címet, modellt, márkát és állapotot adj, ismeretlen érték legyen üres.
+Válaszolj kizárólag ilyen JSON-objektummal: {"title":"","description":"","brand":"","model":"","condition":"","jofogasCategory":"","hardveraproCategory":""}.
 A lehetséges állapotok: Új, Újszerű, Használt, Hibás. A kategóriát csak ellenőrzött piactéri névvel add meg.
 Piszkozat: ${JSON.stringify(draft.listing)}`;
     try {
@@ -168,44 +168,54 @@ document.getElementById("apply-suggestion").addEventListener("click", async () =
             const value = typeof data[key] === "string" ? data[key].trim() : "";
             if (value && !field(key).value) field(key).value = key === "title" ? value.slice(0, 70) : value;
         }
-        const links = document.getElementById("comparables");
-        links.replaceChildren();
-        const unique = new Map();
-        for (const item of (Array.isArray(data.comparables) ? data.comparables.slice(0, 20) : [])) {
-            if (!item || !Number.isSafeInteger(item.price) || item.price < 1) continue;
-            try {
-                const url = new URL(item.url);
-                if (url.protocol !== "https:" || url.username || url.password) continue;
-                url.hash = "";
-                url.search = "";
-                unique.set(url.href, {...item, url: url.href});
-            } catch { continue; }
-        }
-        const prices = [...unique.values()].sort((a, b) => a.price - b.price);
-        for (const item of prices) {
-            const row = document.createElement("li");
-            const link = document.createElement("a");
-            link.href = item.url;
-            link.target = "_blank";
-            link.rel = "noopener noreferrer";
-            link.textContent = `${typeof item.title === "string" ? item.title : "Hirdetés"} · ${item.price.toLocaleString("hu-HU")} Ft`;
-            row.append(link);
-            links.append(row);
-        }
-        if (prices.length >= 3) {
-            const quantile = {quick: 0.25, balanced: 0.5, higher: 0.75}[field("urgency").value];
-            const index = (prices.length - 1) * quantile;
-            const lower = prices[Math.floor(index)].price;
-            const upper = prices[Math.ceil(index)].price;
-            const estimate = Math.round(lower + (upper - lower) * (index % 1));
-            if (!field("price").value) field("price").value = String(estimate);
-            output.textContent = `Javasolt ár: ${estimate.toLocaleString("hu-HU")} Ft, ${prices.length} ajánlat alapján. Ellenőrizd a forrásokat.`;
-        } else {
-            output.textContent = "Árjavaslathoz legalább három különböző, linkelt ajánlat szükséges.";
-        }
+        output.textContent = "Ellenőrizd az alkalmazott hirdetésjavaslatot.";
         await saveDraft();
     } catch (error) {
         showError(error);
+    }
+});
+
+const researchButton = document.getElementById("research");
+const researchStatus = document.getElementById("research-status");
+let comparableOffers = [];
+let lastPriceSuggestion = "";
+
+function showPriceSuggestion() {
+    const prices = comparableOffers.map(offer => offer.price).filter(Number.isSafeInteger);
+    const estimate = ListingSearch.estimatePrice(prices, field("urgency").value);
+    if (estimate === null) {
+        researchStatus.textContent = "Árjavaslathoz legalább három, egyértelmű árral rendelkező találat kell.";
+        return;
+    }
+    const previousPrice = field("price").value;
+    if (!previousPrice || previousPrice === lastPriceSuggestion) {
+        field("price").value = lastPriceSuggestion = String(estimate);
+        saveDraft().catch(showError);
+    }
+    researchStatus.textContent = `Javasolt ár: ${estimate.toLocaleString("hu-HU")} Ft, ${prices.length} ajánlat alapján. Ellenőrizd a linkeket.`;
+}
+
+field("urgency").addEventListener("change", () => {
+    if (comparableOffers.length) showPriceSuggestion();
+});
+
+researchButton.addEventListener("click", async () => {
+    const {listing, sites: selected} = readDraft();
+    const identity = [listing.brand, listing.model, listing.title].filter(Boolean).join(" ");
+    if (!identity) { researchStatus.textContent = "Árkutatáshoz előbb adj meg címet vagy modellt."; return; }
+    researchButton.disabled = true;
+    researchStatus.textContent = "Hasonló hirdetések keresése az Exával…";
+    const results = document.getElementById("comparables");
+    comparableOffers = [];
+    results.replaceChildren();
+    try {
+        comparableOffers = await ListingSearch.findOffers(`${identity} ${listing.condition}`, selected);
+        ListingSearch.renderOffers(results, comparableOffers);
+        showPriceSuggestion();
+    } catch (error) {
+        researchStatus.textContent = error.message;
+    } finally {
+        researchButton.disabled = false;
     }
 });
 

@@ -1,11 +1,25 @@
 {
   "manifest_version": 3,
   "name": "Hirdetéskezelő",
-  "version": "1.2.0",
+  "version": "1.3.0",
   "minimum_chrome_version": "116",
-  "permissions": ["sidePanel", "scripting", "storage"],
-  "host_permissions": ["https://www.jofogas.hu/*", "https://hardverapro.hu/*"],
-  "action": {"default_title": "Hirdetéskezelő"},
-  "background": {"service_worker": "background.js"},
-  "side_panel": {"default_path": "popup.html"}
+  "permissions": [
+    "sidePanel",
+    "scripting",
+    "storage"
+  ],
+  "host_permissions": [
+    "https://www.jofogas.hu/*",
+    "https://hardverapro.hu/*",
+    "https://api.exa.ai/*"
+  ],
+  "action": {
+    "default_title": "Hirdetéskezelő"
+  },
+  "background": {
+    "service_worker": "background.js"
+  },
+  "side_panel": {
+    "default_path": "popup.html"
+  }
 }

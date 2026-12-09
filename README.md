@@ -8,11 +8,13 @@ Egy hirdetési piszkozat kitöltése a Jófogás és a HardverApró meglévő Ch
 2. Futtasd az OpenClicky targetet, jelentkezz be a két piactérre Chrome-ban, és engedélyezd az OpenClickyt a macOS Kisegítő lehetőségeknél.
 3. A címjavaslathoz és a kategóriaválasztás tartalékágához használható a ChatGPT-fiókkal bejelentkezett helyi Codex. A Decisions API beállításához opcionálisan add meg az `OPENAI_API_KEY` értéket a `~/.config/openclicky/secrets.env` fájlban. A hitelesítő adatok a repón kívül maradnak.
 
-## Javasolt irány a következő verzióhoz
+## Böngészőbővítmény
 
-A közös piszkozatot a Chrome oldalsávjába érdemes áttenni. Egy Manifest V3-bővítmény a Jófogás és a HardverApró lapjain közvetlenül tudná kezelni a mezőket, a kategóriafát és a fotókat. A kiindulópont az [examples/listing-chrome](examples/listing-chrome) mappában lévő fájlimportos prototípus.
+A [Chrome-bővítmény](examples/listing-chrome) önállóan fut Chrome 116 vagy újabb verzióban. A `chrome://extensions` oldalon fejlesztői módban töltsd be kicsomagolt bővítményként az `examples/listing-chrome` mappát, vagy töltsd újra a korábban telepített példányt. A bővítmény ikonjára kattintva nyílik meg a hirdetési oldalsáv.
 
-A bővítményben maradna a piacterenkénti előnézet és a feladás állapota. Ha a ChatGPT-fiókkal bejelentkezett Codexet is megtartjuk, egy kis, Chrome Native Messaginget használó helyi segéd végezheti a modellhívásokat. Az API-kulcs a helyi segéd konfigurációjába kerülne.
+A közös szöveges piszkozat a böngészőprofilban tárolódik. A fotókat a bővítmény a böngészőmunkamenet végéig őrzi. A két piactérhez jelentkezz be ugyanabban a böngészőprofilban. A kijelölt űrlapok előkészítése megkeresi a nyitott feladási lapokat, szükség esetén megnyitja őket, és a felismerhető üres mezőket tölti ki. Többlépéses űrlapnál a következő lépésen ismét futtatható. Ellenőrizd a fotókat, a kategóriát és a kötelező mezőket a piactér felületén, majd ott küldd be a hirdetést.
+
+A beírt kategórianév szabványos legördülő mezőben választható ki. A piacterek egyedi kategóriafáinak kezelése és a GPT/Decisions-integráció további fejlesztés. A ChatGPT-fiókkal bejelentkezett helyi Codex kapcsolható később Chrome Native Messaginggel. Az API-kulcs ebben az esetben a helyi segéd konfigurációjába kerülne.
 
 ---
 

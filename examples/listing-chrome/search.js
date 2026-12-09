@@ -2,17 +2,92 @@
 
 const ListingSearch = (() => {
     const domains = {jofogas: "jofogas.hu", hardverapro: "hardverapro.hu"};
-    const keyInput = document.getElementById("exa-key");
+    const provider = document.getElementById("search-provider");
+    const brightKey = document.getElementById("bright-key");
+    const brightZone = document.getElementById("bright-zone");
+    const exaKey = document.getElementById("exa-key");
 
-    chrome.storage.session.get("exaKey").then(({exaKey}) => {
-        if (!keyInput.value) keyInput.value = exaKey ?? "";
-    }).catch(() => {});
+    function showProvider() {
+        document.getElementById("bright-settings").hidden = provider.value !== "bright";
+        document.getElementById("exa-settings").hidden = provider.value !== "exa";
+    }
 
-    keyInput.addEventListener("change", () => {
-        chrome.storage.session.set({exaKey: keyInput.value.trim()}).catch(error => {
-            document.getElementById("search-status").textContent = error.message;
-        });
+    function showSettingsError(error) {
+        document.getElementById("search-status").textContent = error.message;
+    }
+
+    Promise.all([
+        chrome.storage.session.get(["brightKey", "exaKey"]),
+        chrome.storage.local.get(["searchProvider", "brightZone"])
+    ]).then(([keys, preferences]) => {
+        if (!brightKey.value) brightKey.value = keys.brightKey ?? "";
+        if (!exaKey.value) exaKey.value = keys.exaKey ?? "";
+        if (!brightZone.value) brightZone.value = preferences.brightZone ?? "";
+        provider.value = preferences.searchProvider === "exa" ? "exa" : "bright";
+        showProvider();
+    }).catch(showSettingsError);
+
+    provider.addEventListener("change", () => {
+        showProvider();
+        chrome.storage.local.set({searchProvider: provider.value}).catch(showSettingsError);
     });
+
+    for (const [name, input] of Object.entries({brightKey, exaKey})) {
+        input.addEventListener("change", () => {
+            chrome.storage.session.set({[name]: input.value.trim()}).catch(showSettingsError);
+        });
+    }
+    brightZone.addEventListener("change", () => {
+        chrome.storage.local.set({brightZone: brightZone.value.trim()}).catch(showSettingsError);
+    });
+
+    function missingSettings(message) {
+        document.getElementById("research-settings").open = true;
+        return Error(message);
+    }
+
+    async function request(endpoint, headers, body, service) {
+        const response = await fetch(endpoint, {
+            method: "POST",
+            headers: {"Content-Type": "application/json", ...headers},
+            signal: AbortSignal.timeout(25000),
+            body: JSON.stringify(body)
+        });
+        if (!response.ok) throw Error(`${service} keresési hiba (HTTP ${response.status}).`);
+        return response.json();
+    }
+
+    async function searchBright(query, includeDomains) {
+        const key = brightKey.value.trim();
+        const zone = brightZone.value.trim();
+        if (!key || !zone) throw missingSettings("Add meg a Bright Data API-kulcsot és a SERP API-zóna nevét.");
+        const url = new URL("https://www.google.com/search");
+        const sites = includeDomains.map(domain => `site:${domain}`).join(" OR ");
+        url.search = new URLSearchParams({q: `${query} eladó (${sites})`, hl: "hu", gl: "hu", brd_json: "1"});
+        const payload = await request("https://ub.api.brightdata.com/request", {Authorization: `Bearer ${key}`},
+            {zone, url: url.href, format: "raw"}, "Bright Data");
+        const organic = Array.isArray(payload.organic) ? payload.organic
+            : Array.isArray(payload.results) ? payload.results.filter(item => item?.type === "organic") : null;
+        if (!organic) throw Error("A Bright Data válaszában nincs organikus találati lista.");
+        return organic.map(item => ({
+            title: item?.title, url: item?.link ?? item?.url,
+            highlights: [item?.description, item?.snippet]
+        }));
+    }
+
+    async function searchExa(query, includeDomains) {
+        const key = exaKey.value.trim();
+        if (!key) throw missingSettings("Adj meg egy Exa API-kulcsot a beállításoknál.");
+        const payload = await request("https://api.exa.ai/search", {"x-api-key": key}, {
+            query: `Magyarország, eladó ${query}, termékhirdetés, ár Ft-ban`,
+            type: "lite",
+            numResults: 10,
+            includeDomains,
+            contents: {highlights: true}
+        }, "Exa");
+        if (!Array.isArray(payload.results)) throw Error("Az Exa válaszában nincs találati lista.");
+        return payload.results;
+    }
 
     function parseOffer(result) {
         if (!result || typeof result.title !== "string" || typeof result.url !== "string") return null;
@@ -37,32 +112,16 @@ const ListingSearch = (() => {
     }
 
     async function findOffers(query, selected = Object.keys(domains)) {
-        const key = keyInput.value.trim();
-        if (!key) {
-            document.getElementById("research-settings").open = true;
-            throw Error("Adj meg egy Exa API-kulcsot a beállításoknál.");
-        }
-        await chrome.storage.session.set({exaKey: key});
-        const includeDomains = [...new Set(selected.map(site => domains[site]).filter(Boolean))];
-        const response = await fetch("https://api.exa.ai/search", {
-            method: "POST",
-            headers: {"Content-Type": "application/json", "x-api-key": key},
-            signal: AbortSignal.timeout(25000),
-            body: JSON.stringify({
-                query: `Magyarország, eladó ${query.trim().slice(0, 250)}, termékhirdetés, ár Ft-ban`,
-                type: "auto",
-                numResults: 12,
-                includeDomains: includeDomains.length ? includeDomains : Object.values(domains),
-                contents: {highlights: true}
-            })
-        });
-        if (!response.ok) throw Error(`Exa-keresési hiba (HTTP ${response.status}).`);
-        const payload = await response.json();
-        if (!Array.isArray(payload.results)) throw Error("Az Exa válaszában nincs találati lista.");
+        const requestedDomains = [...new Set(selected.map(site => domains[site]).filter(Boolean))];
+        const includeDomains = requestedDomains.length ? requestedDomains : Object.values(domains);
+        const search = provider.value === "exa" ? searchExa : searchBright;
+        const results = await search(query.trim().slice(0, 250), includeDomains);
         const offers = new Map();
-        for (const result of payload.results) {
+        for (const result of results) {
             const offer = parseOffer(result);
-            if (offer && (!offers.has(offer.url) || (offers.get(offer.url).price === null && offer.price !== null))) {
+            const host = offer && new URL(offer.url).hostname;
+            if (offer && includeDomains.some(domain => host === domain || host.endsWith(`.${domain}`))
+                && (!offers.has(offer.url) || (offers.get(offer.url).price === null && offer.price !== null))) {
                 offers.set(offer.url, offer);
             }
         }
@@ -165,7 +224,7 @@ searchForm.addEventListener("submit", async event => {
     const results = document.getElementById("search-results");
     button.disabled = true;
     results.replaceChildren();
-    searchStatus.textContent = "Ajánlatok keresése az Exával…";
+    searchStatus.textContent = "Ajánlatok keresése…";
     try {
         const offers = await ListingSearch.findOffers(query);
         const count = ListingSearch.renderOffers(results, offers, budget);

@@ -15,9 +15,20 @@ output { display: block; margin-block: 12px; white-space: pre-wrap; }
 </style>
 <h1>Hirdetésfeladás</h1>
 <details id="research-settings">
-  <summary>Exa beállítása</summary>
-  <label>Exa API-kulcs ehhez a böngészőmunkamenethez <input id="exa-key" type="password" autocomplete="off"></label>
-  <a href="https://dashboard.exa.ai/" target="_blank" rel="noopener noreferrer">Exa kezelőpult</a>
+  <summary>Keresőszolgáltató beállítása</summary>
+  <label>Szolgáltató <select id="search-provider">
+    <option value="bright">Bright Data SERP</option>
+    <option value="exa">Exa Lite</option>
+  </select></label>
+  <div id="bright-settings">
+    <label>Bright Data API-kulcs ehhez a munkamenethez <input id="bright-key" type="password" autocomplete="off"></label>
+    <label>SERP API-zóna neve <input id="bright-zone" autocomplete="off"></label>
+    <a href="https://brightdata.com/cp/learn_more/serp-api" target="_blank" rel="noopener noreferrer">Bright Data SERP beállítása</a>
+  </div>
+  <div id="exa-settings" hidden>
+    <label>Exa API-kulcs ehhez a munkamenethez <input id="exa-key" type="password" autocomplete="off"></label>
+    <a href="https://dashboard.exa.ai/" target="_blank" rel="noopener noreferrer">Exa kezelőpult</a>
+  </div>
 </details>
 <form id="searches">
   <fieldset>

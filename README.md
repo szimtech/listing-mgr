@@ -18,9 +18,9 @@ A Hirdetéskezelő oldalsávban a leírásból helyben előkészíthető a cím 
 
 ### Árkutatás és vételi keresések
 
-Az oldalsáv Exa beállításainál add meg a saját Exa API-kulcsodat. A kulcs csak az aktuális Chrome-munkamenetben tárolódik, és az Exa keresési végpontjához kerül. Az eladási árkutatás a termék megnevezése, modellje és állapota alapján keres a Jófogáson és a HardverAprón. Legalább három, egyértelműen azonosítható forintárnál a sürgős, kiegyensúlyozott és magasabb eladási cél rendre az alsó kvartilist, a mediánt és a felső kvartilist használja.
+Az alapértelmezett kereső a Bright Data SERP API, amely magyar nyelvű és magyarországi Google-találatokat kér. Az oldalsáv keresőszolgáltatói beállításainál add meg a saját Bright Data API-kulcsodat és az ingyenes SERP API-zóna nevét. Exa Lite is választható. A kulcsok az aktuális Chrome-munkamenetben tárolódnak, és a kiválasztott szolgáltató a saját kulcsát kapja meg. Az eladási árkutatás a termék megnevezése, modellje és állapota alapján keres a Jófogáson és a HardverAprón. Legalább három, egyértelműen azonosítható forintárnál a sürgős, kiegyensúlyozott és magasabb eladási cél rendre az alsó kvartilist, a mediánt és a felső kvartilist használja.
 
-A vételi keresések névvel és opcionális forintban megadott árplafonnal menthetők, újrafuttathatók, szerkeszthetők és törölhetők. Az ismert árú találatok a legolcsóbbtól indulnak. Az árplafon feletti ismert árú találatok kimaradnak, a bizonytalan árú találatok külön jelöléssel látszanak. Az Exa találati kivonata időközben elavulhat, ezért a forráslinken ellenőrizd az árat, a termék egyezését és az elérhetőséget.
+A vételi keresések névvel és opcionális forintban megadott árplafonnal menthetők, újrafuttathatók, szerkeszthetők és törölhetők. Az ismert árú találatok a legolcsóbbtól indulnak. Az árplafon feletti ismert árú találatok kimaradnak, a bizonytalan árú találatok külön jelöléssel látszanak. A kereső találati kivonata időközben elavulhat, ezért a forráslinken ellenőrizd az árat, a termék egyezését és az elérhetőséget.
 
 A beírt kategórianév szabványos legördülő mezőben választható ki. Az egyedi piactéri kategóriafák kezelése további fejlesztés.
 

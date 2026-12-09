@@ -1,7 +1,7 @@
 {
   "manifest_version": 3,
   "name": "Hirdetéskezelő",
-  "version": "1.3.0",
+  "version": "1.4.0",
   "minimum_chrome_version": "116",
   "permissions": [
     "sidePanel",
@@ -11,7 +11,8 @@
   "host_permissions": [
     "https://www.jofogas.hu/*",
     "https://hardverapro.hu/*",
-    "https://api.exa.ai/*"
+    "https://api.exa.ai/*",
+    "https://ub.api.brightdata.com/*"
   ],
   "action": {
     "default_title": "Hirdetéskezelő"

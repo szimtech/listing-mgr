@@ -204,7 +204,7 @@ researchButton.addEventListener("click", async () => {
     const identity = [listing.brand, listing.model, listing.title].filter(Boolean).join(" ");
     if (!identity) { researchStatus.textContent = "Árkutatáshoz előbb adj meg címet vagy modellt."; return; }
     researchButton.disabled = true;
-    researchStatus.textContent = "Hasonló hirdetések keresése az Exával…";
+    researchStatus.textContent = "Hasonló hirdetések keresése…";
     const results = document.getElementById("comparables");
     comparableOffers = [];
     results.replaceChildren();

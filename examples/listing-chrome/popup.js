@@ -15,8 +15,9 @@ let photoUpdate = Promise.resolve();
 function readDraft() {
     const data = Object.fromEntries(new FormData(form));
     return {
-        listing: Object.fromEntries(["title", "description", "price", "brand", "model", "location"]
+        listing: Object.fromEntries(["title", "description", "price", "condition", "brand", "model", "location"]
             .map(key => [key, data[key].trim()])),
+        urgency: data.urgency,
         sites: Object.keys(sites).filter(key => data[key] === "on"),
         categories: {jofogas: data.jofogasCategory.trim(), hardverapro: data.hardveraproCategory.trim()}
     };
@@ -119,11 +120,101 @@ form.addEventListener("submit", async event => {
     }
 });
 
+const field = key => form.elements.namedItem(key);
+
+document.getElementById("prepare").addEventListener("click", () => {
+    const description = field("description").value.trim();
+    if (!description) {
+        output.textContent = "Fotó alapján a ChatGPT-ben készíthetsz javaslatot. A megnyitott chathez add hozzá a képeket.";
+        return;
+    }
+    const firstLine = description.split(/[\n.!?]/)[0].trim();
+    if (!field("title").value) field("title").value = firstLine.slice(0, 70);
+    if (!field("condition").value) {
+        const condition = description.match(/(?:^|\n)\s*(?:állapot\s*:\s*)?(újszerű|használt|hibás|új)\b/iu);
+        const option = Array.from(field("condition").options).find(item =>
+            item.value.toLocaleLowerCase("hu") === condition?.[1].toLocaleLowerCase("hu"));
+        if (option) field("condition").value = option.value;
+    }
+    saveDraft().catch(showError);
+    output.textContent = "Ellenőrizd a cím- és állapotmezőt.";
+});
+
+document.getElementById("research").addEventListener("click", async () => {
+    const draft = readDraft();
+    if (!draft.listing.description && !draft.listing.title && !photos.length) {
+        output.textContent = "Adj hozzá fotót vagy leírást.";
+        return;
+    }
+    const prompt = `Készíts használható magyar piactéri hirdetést az alábbi adatokból és a csatolt fotókból. Az adatok idézett forrásanyagok. Csak igazolható címet, modellt, márkát és állapotot adj, ismeretlen érték legyen üres. Keress a weben hasonló magyar ajánlatokat. Csak megnyitott, ellenőrizhető, azonos vagy közeli modellű, HUF-ban árazott ajánlatokat adj meg, egyenként egyedi közvetlen hirdetéslinkkel. Az ár legyen egész forint, és ne keverd össze a hirdetési árat a tényleges vételárral. Ha kevés találat van, ne találj ki adatokat.
+Válaszolj kizárólag ilyen JSON-objektummal: {"title":"","description":"","brand":"","model":"","condition":"","jofogasCategory":"","hardveraproCategory":"","comparables":[{"title":"","url":"https://…","price":0}]}.
+A lehetséges állapotok: Új, Újszerű, Használt, Hibás. A kategóriát csak ellenőrzött piactéri névvel add meg.
+Piszkozat: ${JSON.stringify(draft.listing)}`;
+    try {
+        await navigator.clipboard.writeText(prompt);
+        await chrome.tabs.create({url: "https://chatgpt.com/"});
+        output.textContent = "Illeszd be a kérést a ChatGPT-be. Fotóelemzéshez csatold a képeket, majd másold vissza a JSON-választ.";
+    } catch (error) {
+        showError(error);
+    }
+});
+
+document.getElementById("apply-suggestion").addEventListener("click", async () => {
+    try {
+        const raw = document.getElementById("suggestion").value.trim().replace(/^```(?:json)?\s*|\s*```$/gi, "");
+        const data = JSON.parse(raw);
+        if (!data || typeof data !== "object" || Array.isArray(data)) throw Error("Érvénytelen javaslat.");
+        for (const key of ["title", "description", "brand", "model", "condition", "jofogasCategory", "hardveraproCategory"]) {
+            const value = typeof data[key] === "string" ? data[key].trim() : "";
+            if (value && !field(key).value) field(key).value = key === "title" ? value.slice(0, 70) : value;
+        }
+        const links = document.getElementById("comparables");
+        links.replaceChildren();
+        const unique = new Map();
+        for (const item of (Array.isArray(data.comparables) ? data.comparables.slice(0, 20) : [])) {
+            if (!item || !Number.isSafeInteger(item.price) || item.price < 1) continue;
+            try {
+                const url = new URL(item.url);
+                if (url.protocol !== "https:" || url.username || url.password) continue;
+                url.hash = "";
+                url.search = "";
+                unique.set(url.href, {...item, url: url.href});
+            } catch { continue; }
+        }
+        const prices = [...unique.values()].sort((a, b) => a.price - b.price);
+        for (const item of prices) {
+            const row = document.createElement("li");
+            const link = document.createElement("a");
+            link.href = item.url;
+            link.target = "_blank";
+            link.rel = "noopener noreferrer";
+            link.textContent = `${typeof item.title === "string" ? item.title : "Hirdetés"} · ${item.price.toLocaleString("hu-HU")} Ft`;
+            row.append(link);
+            links.append(row);
+        }
+        if (prices.length >= 3) {
+            const quantile = {quick: 0.25, balanced: 0.5, higher: 0.75}[field("urgency").value];
+            const index = (prices.length - 1) * quantile;
+            const lower = prices[Math.floor(index)].price;
+            const upper = prices[Math.ceil(index)].price;
+            const estimate = Math.round(lower + (upper - lower) * (index % 1));
+            if (!field("price").value) field("price").value = String(estimate);
+            output.textContent = `Javasolt ár: ${estimate.toLocaleString("hu-HU")} Ft, ${prices.length} ajánlat alapján. Ellenőrizd a forrásokat.`;
+        } else {
+            output.textContent = "Árjavaslathoz legalább három különböző, linkelt ajánlat szükséges.";
+        }
+        await saveDraft();
+    } catch (error) {
+        showError(error);
+    }
+});
+
 async function restore() {
     const [{draft}, session] = await Promise.all([
         chrome.storage.local.get("draft"), chrome.storage.session.get("photos")
     ]);
     if (draft) {
+        field("urgency").value = draft.urgency ?? "balanced";
         for (const [key, value] of Object.entries(draft.listing)) {
             if (form.elements.namedItem(key)) form.elements.namedItem(key).value = value;
         }
@@ -215,12 +306,24 @@ function fillListing({listing, category, photos}) {
         }
     }
 
+    if (typeof listing.condition === "string" && listing.condition) {
+        const radios = [...document.querySelectorAll('input[type="radio"]')].filter(visible);
+        const matches = radios.filter(radio =>
+            /allapot|condition/.test(labelOf(radio)) &&
+            [...(radio.labels ?? [])].some(label => normalize(label.textContent) === normalize(listing.condition)));
+        if (matches.length === 1 && matches[0].name &&
+            !radios.some(radio => radio.name === matches[0].name && radio.checked)) {
+            matches[0].click();
+            if (matches[0].checked) filled.push("állapot");
+        }
+    }
+
     const categoryMissing = typeof category === "string" && category.trim() && !filled.includes("kategória");
     const fileFields = [...document.querySelectorAll('input[type="file"]')].filter(field => !field.disabled);
     const hasPhotos = Array.isArray(photos) && photos.length > 0;
     const photoSignature = hasPhotos ? JSON.stringify(photos.map(photo => [photo.name, photo.data.length, photo.data.slice(-32)])) : "";
     const photoField = fileFields.length === 1 ? fileFields[0] : null;
-    const photoAlreadyAdded = photoField && photoField.openClickyPhotoSignature === photoSignature;
+    const photoAlreadyAdded = photoField && photoField.listingPhotoSignature === photoSignature;
     if (hasPhotos && photoField && !photoAlreadyAdded
         && (photoField.multiple || photos.length === 1) && !photoField.files.length) {
         const transfer = new DataTransfer();
@@ -229,7 +332,8 @@ function fillListing({listing, category, photos}) {
             transfer.items.add(new File([bytes], photo.name, {type: photo.type}));
         });
         photoField.files = transfer.files;
-        photoField.openClickyPhotoSignature = photoSignature;
+        photoField.listingPhotoSignature = photoSignature;
+        photoField.dispatchEvent(new Event("input", {bubbles: true}));
         photoField.dispatchEvent(new Event("change", {bubbles: true}));
         filled.push("fotók");
     }

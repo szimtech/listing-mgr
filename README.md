@@ -14,7 +14,9 @@ A [Chrome-bővítmény](examples/listing-chrome) önállóan fut Chrome 116 vagy
 
 A közös szöveges piszkozat a böngészőprofilban tárolódik. A fotókat a bővítmény a böngészőmunkamenet végéig őrzi. A két piactérhez jelentkezz be ugyanabban a böngészőprofilban. A kijelölt űrlapok előkészítése megkeresi a nyitott feladási lapokat, szükség esetén megnyitja őket, és a felismerhető üres mezőket tölti ki. Többlépéses űrlapnál a következő lépésen ismét futtatható. Ellenőrizd a fotókat, a kategóriát és a kötelező mezőket a piactér felületén, majd ott küldd be a hirdetést.
 
-A beírt kategórianév szabványos legördülő mezőben választható ki. A piacterek egyedi kategóriafáinak kezelése és a GPT/Decisions-integráció további fejlesztés. A ChatGPT-fiókkal bejelentkezett helyi Codex kapcsolható később Chrome Native Messaginggel. Az API-kulcs ebben az esetben a helyi segéd konfigurációjába kerülne.
+A Hirdetéskezelő oldalsávban a leírásból helyben előkészíthető a cím és az egyértelműen megadott állapot. Fotóelemzéshez és internetes árkutatáshoz a bővítmény előállít egy kérést, megnyitja a ChatGPT-t, és fogadja az onnan visszamásolt JSON-javaslatot. A fotókat a felhasználó csatolja a ChatGPT-be, ha szeretné elemeztetni őket. Az árjavaslat legalább három különböző, linkelt forintárból készül. A három eladási cél az alsó kvartilist, a mediánt és a felső kvartilist használja. A megadott mezők megmaradnak, az ajánlatok forrásai az oldalsávban megnyithatók.
+
+A beírt kategórianév szabványos legördülő mezőben választható ki. Az egyedi piactéri kategóriafák és az automatikus ChatGPT-adatátadás további fejlesztés.
 
 ---
 

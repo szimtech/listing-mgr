@@ -1,7 +1,7 @@
 <!doctype html>
 <html lang="hu">
 <meta charset="utf-8">
-<title>OpenClicky hirdetésfeladás</title>
+<title>Hirdetéskezelő</title>
 <style>
 :root { color-scheme: light dark; font: 14px system-ui; }
 body { margin: 20px; }
@@ -15,14 +15,31 @@ output { display: block; margin-block: 12px; white-space: pre-wrap; }
 </style>
 <h1>Hirdetésfeladás</h1>
 <form id="draft">
-  <label>Cím <input name="title" required maxlength="70"></label>
+  <label>Fotók (JPEG, PNG vagy WebP) <input id="photos" type="file" accept="image/jpeg,image/png,image/webp" multiple></label>
+  <output id="photo-status"></output>
   <label>Leírás <textarea name="description" required></textarea></label>
+  <fieldset>
+    <legend>Előkészítés és ár</legend>
+    <label>Eladási cél <select name="urgency">
+      <option value="quick">Sürgős eladás</option>
+      <option value="balanced" selected>Kiegyensúlyozott</option>
+      <option value="higher">Magasabb ár</option>
+    </select></label>
+    <button type="button" id="prepare">Előkészítés a leírásból</button>
+    <button type="button" id="research">Kutatáskérés másolása és ChatGPT megnyitása</button>
+    <label>ChatGPT válasza (JSON) <textarea id="suggestion" placeholder="Illeszd be a ChatGPT strukturált válaszát"></textarea></label>
+    <button type="button" id="apply-suggestion">Javaslat és ár alkalmazása</button>
+    <ul id="comparables"></ul>
+  </fieldset>
+  <label>Cím <input name="title" required maxlength="70"></label>
   <label>Ár (Ft) <input name="price" inputmode="numeric" pattern="[0-9]+"></label>
+  <label>Állapot <select name="condition">
+    <option value="">Válassz állapotot</option><option>Új</option><option>Újszerű</option>
+    <option>Használt</option><option>Hibás</option>
+  </select></label>
   <label>Márka <input name="brand"></label>
   <label>Modell <input name="model"></label>
   <label>Település <input name="location"></label>
-  <label>Fotók (JPEG, PNG vagy WebP) <input id="photos" type="file" accept="image/jpeg,image/png,image/webp" multiple></label>
-  <output id="photo-status"></output>
   <fieldset>
     <legend>Piacterek</legend>
     <label><input type="checkbox" name="jofogas" checked> Jófogás</label>

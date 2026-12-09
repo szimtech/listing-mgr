@@ -1,11 +1,11 @@
 {
   "manifest_version": 3,
-  "name": "OpenClicky hirdetéskitöltő",
-  "version": "1.1.0",
+  "name": "Hirdetéskezelő",
+  "version": "1.2.0",
   "minimum_chrome_version": "116",
   "permissions": ["sidePanel", "scripting", "storage"],
   "host_permissions": ["https://www.jofogas.hu/*", "https://hardverapro.hu/*"],
-  "action": {"default_title": "OpenClicky hirdetésfeladás"},
+  "action": {"default_title": "Hirdetéskezelő"},
   "background": {"service_worker": "background.js"},
   "side_panel": {"default_path": "popup.html"}
 }

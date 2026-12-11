@@ -122,6 +122,27 @@ form.addEventListener("submit", async event => {
 
 const field = key => form.elements.namedItem(key);
 
+const inventoryItem = document.getElementById("inventory-item");
+const inventoryStatus = document.getElementById("inventory-status");
+for (const [index, [title, quantity]] of inventory.entries()) {
+    inventoryItem.add(new Option(`${title} · ${quantity} db`, String(index)));
+}
+document.getElementById("load-inventory").addEventListener("click", async () => {
+    if (inventoryItem.value === "") return;
+    const [title, quantity, quickPrice, askingPrice] = inventory[Number(inventoryItem.value)];
+    if (["title", "description", "price", "brand", "model", "location", "condition"].some(key => field(key).value)
+        && !confirm("A készlettétel betöltése lecseréli az aktuális piszkozat termékadatait. Folytatod?")) return;
+    for (const key of ["brand", "model", "location", "condition", "jofogasCategory", "hardveraproCategory"]) field(key).value = "";
+    field("title").value = title.slice(0, 70);
+    field("description").value = title;
+    field("price").value = String(field("urgency").value === "quick" ? quickPrice : askingPrice);
+    comparableOffers = [];
+    document.getElementById("comparables").replaceChildren();
+    researchStatus.textContent = "";
+    inventoryStatus.textContent = `${quantity} db. Az átvett ár darabár.`;
+    await saveDraft();
+});
+
 document.getElementById("prepare").addEventListener("click", () => {
     const description = field("description").value.trim();
     if (!description) {
@@ -201,7 +222,9 @@ field("urgency").addEventListener("change", () => {
 
 researchButton.addEventListener("click", async () => {
     const {listing, sites: selected} = readDraft();
-    const identity = [listing.brand, listing.model, listing.title].filter(Boolean).join(" ");
+    const title = /^(?:c[ií]m|hirdet[eé]s|teszt)$/iu.test(listing.title) ? "" : listing.title;
+    const identity = [listing.brand, listing.model, title].filter(Boolean).join(" ")
+        || listing.description.split("\n")[0].trim();
     if (!identity) { researchStatus.textContent = "Árkutatáshoz előbb adj meg címet vagy modellt."; return; }
     researchButton.disabled = true;
     researchStatus.textContent = "Hasonló hirdetések keresése…";
@@ -209,9 +232,15 @@ researchButton.addEventListener("click", async () => {
     comparableOffers = [];
     results.replaceChildren();
     try {
-        comparableOffers = await ListingSearch.findOffers(`${identity} ${listing.condition}`, selected);
+        let fallback = false;
+        comparableOffers = await ListingSearch.findOffers(`${identity} ${listing.condition}`, selected,
+            () => { fallback = true; });
         ListingSearch.renderOffers(results, comparableOffers);
+        if (!title) field("title").value = identity.slice(0, 70);
+        if (!listing.description) field("description").value = [identity, listing.condition].filter(Boolean).join("\n");
+        await saveDraft();
         showPriceSuggestion();
+        if (fallback) researchStatus.textContent = "Exa tartalékkeresés · " + researchStatus.textContent;
     } catch (error) {
         researchStatus.textContent = error.message;
     } finally {

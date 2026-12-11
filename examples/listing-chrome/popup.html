@@ -14,22 +14,55 @@ fieldset label { display: block; }
 output { display: block; margin-block: 12px; white-space: pre-wrap; }
 </style>
 <h1>Hirdetésfeladás</h1>
-<details id="research-settings">
-  <summary>Keresőszolgáltató beállítása</summary>
-  <label>Szolgáltató <select id="search-provider">
-    <option value="bright">Bright Data SERP</option>
-    <option value="exa">Exa Lite</option>
+<form id="draft">
+  <label>Tétel a készletlistából <select id="inventory-item"><option value="">Válassz tételt</option></select></label>
+  <button type="button" id="load-inventory">Tétel betöltése a piszkozatba</button>
+  <output id="inventory-status" aria-live="polite"></output>
+  <label>Fotók (JPEG, PNG vagy WebP) <input id="photos" type="file" accept="image/jpeg,image/png,image/webp" multiple></label>
+  <output id="photo-status"></output>
+  <label>Leírás <textarea name="description" required></textarea></label>
+  <label>Cím <input name="title" required maxlength="70"></label>
+  <label>Ár (Ft) <input name="price" inputmode="numeric" pattern="[0-9]+"></label>
+  <label>Állapot <select name="condition">
+    <option value="">Válassz állapotot</option><option>Új</option><option>Újszerű</option>
+    <option>Használt</option><option>Hibás</option>
   </select></label>
-  <div id="bright-settings">
-    <label>Bright Data API-kulcs ehhez a munkamenethez <input id="bright-key" type="password" autocomplete="off"></label>
-    <label>SERP API-zóna neve <input id="bright-zone" autocomplete="off"></label>
-    <a href="https://brightdata.com/cp/learn_more/serp-api" target="_blank" rel="noopener noreferrer">Bright Data SERP beállítása</a>
-  </div>
-  <div id="exa-settings" hidden>
-    <label>Exa API-kulcs ehhez a munkamenethez <input id="exa-key" type="password" autocomplete="off"></label>
-    <a href="https://dashboard.exa.ai/" target="_blank" rel="noopener noreferrer">Exa kezelőpult</a>
-  </div>
-</details>
+  <label>Márka <input name="brand"></label>
+  <label>Modell <input name="model"></label>
+  <label>Település <input name="location"></label>
+  <fieldset>
+    <legend>Előkészítés és ár</legend>
+    <label>Eladási cél <select name="urgency">
+      <option value="quick">Sürgős eladás</option>
+      <option value="balanced" selected>Kiegyensúlyozott</option>
+      <option value="higher">Magasabb ár</option>
+    </select></label>
+    <button type="button" id="prepare">Előkészítés a leírásból</button>
+    <button type="button" id="research">Hasonló hirdetések és árjavaslat</button>
+    <output id="research-status" aria-live="polite"></output>
+    <details><summary>Fotó és leírás előkészítése ChatGPT-ben</summary>
+    <button type="button" id="prepare-chat">Előkészítési kérés másolása és ChatGPT megnyitása</button>
+    <label>ChatGPT válasza (JSON) <textarea id="suggestion" placeholder="Illeszd be a ChatGPT strukturált válaszát"></textarea></label>
+    <button type="button" id="apply-suggestion">Hirdetésjavaslat alkalmazása</button>
+    </details>
+    <ul id="comparables"></ul>
+  </fieldset>
+  <fieldset>
+    <legend>Piacterek</legend>
+    <label><input type="checkbox" name="jofogas" checked> Jófogás</label>
+    <label>Jófogás kategória a feladási űrlaphoz <input name="jofogasCategory" placeholder="Kategória neve a legördülő listában"></label>
+    <label><input type="checkbox" name="hardverapro" checked> HardverApró</label>
+    <label>HardverApró kategória a feladási űrlaphoz <input name="hardveraproCategory" placeholder="Kategória neve a legördülő listában"></label>
+  </fieldset>
+  <button id="fill" disabled>Kijelölt űrlapok előkészítése</button>
+</form>
+<output id="result" aria-live="polite"></output>
+<section>
+  <h2>Feladott hirdetések</h2>
+  <button type="button" id="save-active-listing">Aktív hirdetési lap mentése</button>
+  <output id="tracking-status" aria-live="polite"></output>
+  <ul id="published-list"></ul>
+</section>
 <form id="searches">
   <fieldset>
     <legend>Vételi keresések</legend>
@@ -43,46 +76,24 @@ output { display: block; margin-block: 12px; white-space: pre-wrap; }
     <ol id="search-results"></ol>
   </fieldset>
 </form>
-<form id="draft">
-  <label>Fotók (JPEG, PNG vagy WebP) <input id="photos" type="file" accept="image/jpeg,image/png,image/webp" multiple></label>
-  <output id="photo-status"></output>
-  <label>Leírás <textarea name="description" required></textarea></label>
-  <fieldset>
-    <legend>Előkészítés és ár</legend>
-    <label>Eladási cél <select name="urgency">
-      <option value="quick">Sürgős eladás</option>
-      <option value="balanced" selected>Kiegyensúlyozott</option>
-      <option value="higher">Magasabb ár</option>
-    </select></label>
-    <button type="button" id="prepare">Előkészítés a leírásból</button>
-    <button type="button" id="research">Hasonló hirdetések keresése és árjavaslat</button>
-    <output id="research-status" aria-live="polite"></output>
-    <details><summary>Fotó és leírás előkészítése ChatGPT-ben</summary>
-    <button type="button" id="prepare-chat">Előkészítési kérés másolása és ChatGPT megnyitása</button>
-    <label>ChatGPT válasza (JSON) <textarea id="suggestion" placeholder="Illeszd be a ChatGPT strukturált válaszát"></textarea></label>
-    <button type="button" id="apply-suggestion">Hirdetésjavaslat alkalmazása</button>
-    </details>
-    <ul id="comparables"></ul>
-  </fieldset>
-  <label>Cím <input name="title" required maxlength="70"></label>
-  <label>Ár (Ft) <input name="price" inputmode="numeric" pattern="[0-9]+"></label>
-  <label>Állapot <select name="condition">
-    <option value="">Válassz állapotot</option><option>Új</option><option>Újszerű</option>
-    <option>Használt</option><option>Hibás</option>
+<details id="research-settings">
+  <summary>Keresőszolgáltató beállítása</summary>
+  <label>Szolgáltató <select id="search-provider">
+    <option value="bright">Bright Data SERP</option>
+    <option value="exa">Exa Lite</option>
   </select></label>
-  <label>Márka <input name="brand"></label>
-  <label>Modell <input name="model"></label>
-  <label>Település <input name="location"></label>
-  <fieldset>
-    <legend>Piacterek</legend>
-    <label><input type="checkbox" name="jofogas" checked> Jófogás</label>
-    <label>Jófogás kategória a feladási űrlaphoz <input name="jofogasCategory" placeholder="Kategória neve a legördülő listában"></label>
-    <label><input type="checkbox" name="hardverapro" checked> HardverApró</label>
-    <label>HardverApró kategória a feladási űrlaphoz <input name="hardveraproCategory" placeholder="Kategória neve a legördülő listában"></label>
-  </fieldset>
-  <button id="fill" disabled>Kijelölt űrlapok előkészítése</button>
-</form>
-<output id="result" aria-live="polite"></output>
+  <div id="bright-settings">
+    <label>Bright Data API-kulcs ehhez a munkamenethez <input id="bright-key" type="password" autocomplete="off"></label>
+    <label>SERP API-zóna neve (például listing) <input id="bright-zone" autocomplete="off"></label>
+    <a href="https://brightdata.com/cp/learn_more/serp-api" target="_blank" rel="noopener noreferrer">Bright Data SERP beállítása</a>
+  </div>
+  <div id="exa-settings" hidden>
+    <label>Exa API-kulcs ehhez a munkamenethez <input id="exa-key" type="password" autocomplete="off"></label>
+    <a href="https://dashboard.exa.ai/" target="_blank" rel="noopener noreferrer">Exa kezelőpult</a>
+  </div>
+</details>
+<script src="inventory.js"></script>
+<script src="tracking.js"></script>
 <script src="search.js"></script>
 <script src="popup.js"></script>
 </html>

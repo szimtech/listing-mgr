@@ -53,13 +53,21 @@ const ListingSearch = (() => {
             signal: AbortSignal.timeout(25000),
             body: JSON.stringify(body)
         });
-        if (!response.ok) throw Error(`${service} keresési hiba (HTTP ${response.status}).`);
+        if (!response.ok) {
+            const code = response.headers.get("x-brd-err-code") ?? response.headers.get("x-brd-error-code");
+            const detail = code && /^[a-z0-9_-]{1,60}$/i.test(code) ? ` (${code})` : "";
+            const hint = service === "Bright Data" && [401, 403].includes(response.status)
+                ? " Ellenőrizd, hogy a kulcs a zónához tartozik, és az aktív zóna típusa SERP API." : "";
+            throw Object.assign(Error(`${service} keresési hiba (HTTP ${response.status})${detail}.${hint}`),
+                {status: response.status});
+        }
         return response.json();
     }
 
     async function searchBright(query, includeDomains) {
         const key = brightKey.value.trim();
-        const zone = brightZone.value.trim();
+        const enteredZone = brightZone.value.trim();
+        const zone = enteredZone.match(/^brd-customer-[a-z0-9_-]+?-zone-([a-z0-9_-]+)$/i)?.[1] ?? enteredZone;
         if (!key || !zone) throw missingSettings("Add meg a Bright Data API-kulcsot és a SERP API-zóna nevét.");
         const url = new URL("https://www.google.com/search");
         const sites = includeDomains.map(domain => `site:${domain}`).join(" OR ");
@@ -111,11 +119,19 @@ const ListingSearch = (() => {
         return {url: url.href, title: result.title.trim(), price: prices.size === 1 ? [...prices][0] : null};
     }
 
-    async function findOffers(query, selected = Object.keys(domains)) {
+    async function findOffers(query, selected = Object.keys(domains), onFallback = () => {}) {
         const requestedDomains = [...new Set(selected.map(site => domains[site]).filter(Boolean))];
         const includeDomains = requestedDomains.length ? requestedDomains : Object.values(domains);
         const search = provider.value === "exa" ? searchExa : searchBright;
-        const results = await search(query.trim().slice(0, 250), includeDomains);
+        const term = query.trim().slice(0, 250);
+        let results;
+        try {
+            results = await search(term, includeDomains);
+        } catch (error) {
+            if (search !== searchBright || ![401, 403].includes(error.status) || !exaKey.value.trim()) throw error;
+            onFallback();
+            results = await searchExa(term, includeDomains);
+        }
         const offers = new Map();
         for (const result of results) {
             const offer = parseOffer(result);
@@ -226,10 +242,11 @@ searchForm.addEventListener("submit", async event => {
     results.replaceChildren();
     searchStatus.textContent = "Ajánlatok keresése…";
     try {
-        const offers = await ListingSearch.findOffers(query);
+        let fallback = false;
+        const offers = await ListingSearch.findOffers(query, undefined, () => { fallback = true; });
         const count = ListingSearch.renderOffers(results, offers, budget);
         searchStatus.textContent = count
-            ? `${count} találat. Az aktív állapotot és az árat a hirdetésben ellenőrizd.`
+            ? `${fallback ? "Exa tartalékkeresés · " : ""}${count} találat. Az aktív állapotot és az árat a hirdetésben ellenőrizd.`
             : "Nem találtam megjeleníthető ajánlatot a megadott feltételekkel.";
     } catch (error) {
         searchStatus.textContent = error.message;

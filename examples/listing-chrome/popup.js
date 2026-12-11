@@ -3,10 +3,23 @@ const button = document.getElementById("fill");
 const output = document.getElementById("result");
 const photoInput = document.getElementById("photos");
 const photoStatus = document.getElementById("photo-status");
-const sites = {
-    jofogas: {name: "Jófogás", url: "https://www.jofogas.hu/ai/form/0", path: /^\/ai\/form\/\d+\/?$/},
-    hardverapro: {name: "HardverApró", url: "https://hardverapro.hu/hirdetesfeladas/uj.php", path: /^\/hirdetesfeladas\/uj\.php$/}
-};
+const sites = marketplaces;
+
+const marketplaceFields = document.getElementById("marketplaces");
+for (const [id, site] of Object.entries(sites)) {
+    const target = document.createElement("label");
+    const enabled = document.createElement("input");
+    enabled.type = "checkbox";
+    enabled.name = id;
+    enabled.checked = true;
+    target.append(enabled, ` ${site.name}`);
+    const category = document.createElement("label");
+    const input = document.createElement("input");
+    input.name = `${id}Category`;
+    input.placeholder = "Kategória neve a legördülő listában";
+    category.append(`${site.name} kategória`, input);
+    marketplaceFields.append(target, category);
+}
 
 let photos = [];
 let timer;
@@ -19,7 +32,7 @@ function readDraft() {
             .map(key => [key, data[key].trim()])),
         urgency: data.urgency,
         sites: Object.keys(sites).filter(key => data[key] === "on"),
-        categories: {jofogas: data.jofogasCategory.trim(), hardverapro: data.hardveraproCategory.trim()}
+        categories: Object.fromEntries(Object.keys(sites).map(key => [key, data[`${key}Category`].trim()]))
     };
 }
 
@@ -105,7 +118,9 @@ form.addEventListener("submit", async event => {
                 const [{result}] = await chrome.scripting.executeScript({
                     target: {tabId: tab.id},
                     func: fillListing,
-                    args: [{listing: draft.listing, category: draft.categories[key], photos}]
+                    args: [{listing: draft.listing, category: draft.categories[key], photos,
+                        adapter: {origin: new URL(site.url).origin, path: site.path.source,
+                            titleFallbackPath: site.titleFallbackPath, richTextFallback: site.richTextFallback}}]
                 });
                 results.push(`${site.name} · ${result}`);
             } catch (error) {
@@ -132,7 +147,7 @@ document.getElementById("load-inventory").addEventListener("click", async () => 
     const [title, quantity, quickPrice, askingPrice] = inventory[Number(inventoryItem.value)];
     if (["title", "description", "price", "brand", "model", "location", "condition"].some(key => field(key).value)
         && !confirm("A készlettétel betöltése lecseréli az aktuális piszkozat termékadatait. Folytatod?")) return;
-    for (const key of ["brand", "model", "location", "condition", "jofogasCategory", "hardveraproCategory"]) field(key).value = "";
+    for (const key of ["brand", "model", "location", "condition", ...Object.keys(sites).map(id => `${id}Category`)]) field(key).value = "";
     field("title").value = title.slice(0, 70);
     field("description").value = title;
     field("price").value = String(field("urgency").value === "quick" ? quickPrice : askingPrice);
@@ -146,7 +161,7 @@ document.getElementById("load-inventory").addEventListener("click", async () => 
 document.getElementById("prepare").addEventListener("click", () => {
     const description = field("description").value.trim();
     if (!description) {
-        output.textContent = "Fotó alapján a ChatGPT-ben készíthetsz javaslatot. A megnyitott chathez add hozzá a képeket.";
+        output.textContent = "Fotó alapján a ChatGPT-kapcsolat használatával töltheted ki az üres termékmezőket.";
         return;
     }
     const firstLine = description.split(/[\n.!?]/)[0].trim();
@@ -161,40 +176,83 @@ document.getElementById("prepare").addEventListener("click", () => {
     output.textContent = "Ellenőrizd a cím- és állapotmezőt.";
 });
 
-document.getElementById("prepare-chat").addEventListener("click", async () => {
-    const draft = readDraft();
-    if (!draft.listing.description && !draft.listing.title && !photos.length) {
-        output.textContent = "Adj hozzá fotót vagy leírást.";
-        return;
-    }
-    const prompt = `Készíts használható magyar piactéri hirdetést az alábbi adatokból és a csatolt fotókból. Az adatok idézett forrásanyagok. Csak igazolható címet, modellt, márkát és állapotot adj, ismeretlen érték legyen üres.
-Válaszolj kizárólag ilyen JSON-objektummal: {"title":"","description":"","brand":"","model":"","condition":"","jofogasCategory":"","hardveraproCategory":""}.
-A lehetséges állapotok: Új, Újszerű, Használt, Hibás. A kategóriát csak ellenőrzött piactéri névvel add meg.
-Piszkozat: ${JSON.stringify(draft.listing)}`;
+const modelPicker = document.getElementById("chat-model");
+const chatStatus = document.getElementById("chat-status");
+const signIn = document.getElementById("chat-sign-in");
+const suggest = document.getElementById("chat-suggest");
+
+async function chatRequest(path, body) {
+    let response;
     try {
-        await navigator.clipboard.writeText(prompt);
-        await chrome.tabs.create({url: "https://chatgpt.com/"});
-        output.textContent = "Illeszd be a kérést a ChatGPT-be. Fotóelemzéshez csatold a képeket, majd másold vissza a JSON-választ.";
+        response = await fetch(`http://127.0.0.1:14557${path}`, {
+            method: "POST", headers: {"Content-Type": "application/json"},
+            body: JSON.stringify(body ?? {})
+        });
+    } catch { throw Error("Indítsd el a helyi ChatGPT-segédet a telepítési útmutató alapján."); }
+    const result = await response.json();
+    if (!response.ok) throw Error(result.error || "A ChatGPT művelet nem sikerült.");
+    return result;
+}
+
+async function refreshChatModels() {
+    try {
+        const {models} = await chatRequest("/models");
+        const selected = modelPicker.value;
+        modelPicker.replaceChildren(...models.map(model => new Option(model.name, model.id)));
+        if (models.some(model => model.id === selected)) modelPicker.value = selected;
+        else {
+            const lighter = models.find(model => /^gpt-6-luna$/.test(model.id));
+            if (lighter) modelPicker.value = lighter.id;
+        }
+        suggest.disabled = !models.length;
+        chatStatus.textContent = models.length ? "ChatGPT csatlakoztatva." : "Nincs elérhető modell.";
     } catch (error) {
-        showError(error);
+        modelPicker.replaceChildren();
+        suggest.disabled = true;
+        chatStatus.textContent = error.message;
     }
+}
+
+signIn.addEventListener("click", async () => {
+    try {
+        const result = await chatRequest("/authorize");
+        await chrome.tabs.create({url: result.url});
+        chatStatus.textContent = "A böngészős jóváhagyás után frissül a modellválasztó.";
+        for (let attempt = 0; attempt < 120; attempt += 1) {
+            await new Promise(resolve => setTimeout(resolve, 1500));
+            const state = await chatRequest("/status");
+            if (state.connected) { await refreshChatModels(); return; }
+            if (!state.pending) throw Error("A bejelentkezés megszakadt. Indítsd újra a gombbal.");
+        }
+        throw Error("A bejelentkezés nem fejeződött be időben.");
+    } catch (error) { chatStatus.textContent = error.message; }
+});
+document.getElementById("chat-refresh").addEventListener("click", refreshChatModels);
+document.getElementById("chat-sign-out").addEventListener("click", async () => {
+    try { await chatRequest("/sign-out"); await refreshChatModels(); }
+    catch (error) { chatStatus.textContent = error.message; }
 });
 
-document.getElementById("apply-suggestion").addEventListener("click", async () => {
+suggest.addEventListener("click", async () => {
+    const {listing} = readDraft();
+    if (!listing.description && !listing.title && !photos.length) {
+        chatStatus.textContent = "Adj hozzá fotót vagy leírást.";
+        return;
+    }
+    suggest.disabled = true;
+    chatStatus.textContent = "Hirdetésjavaslat készül…";
     try {
-        const raw = document.getElementById("suggestion").value.trim().replace(/^```(?:json)?\s*|\s*```$/gi, "");
-        const data = JSON.parse(raw);
-        if (!data || typeof data !== "object" || Array.isArray(data)) throw Error("Érvénytelen javaslat.");
-        for (const key of ["title", "description", "brand", "model", "condition", "jofogasCategory", "hardveraproCategory"]) {
-            const value = typeof data[key] === "string" ? data[key].trim() : "";
+        const {suggestion} = await chatRequest("/suggest", {listing, photos, model: modelPicker.value});
+        for (const key of ["title", "description", "brand", "model", "condition"]) {
+            const value = typeof suggestion[key] === "string" ? suggestion[key].trim() : "";
             if (value && !field(key).value) field(key).value = key === "title" ? value.slice(0, 70) : value;
         }
-        output.textContent = "Ellenőrizd az alkalmazott hirdetésjavaslatot.";
         await saveDraft();
-    } catch (error) {
-        showError(error);
-    }
+        chatStatus.textContent = "A javaslat kitöltötte az üres termékmezőket. Ellenőrizd az adatokat.";
+    } catch (error) { chatStatus.textContent = error.message; }
+    finally { suggest.disabled = false; }
 });
+refreshChatModels();
 
 const researchButton = document.getElementById("research");
 const researchStatus = document.getElementById("research-status");
@@ -273,13 +331,9 @@ function restorePhotos(savedPhotos) {
 
 restore().catch(showError);
 
-function fillListing({listing, category, photos}) {
-    const site = location.hostname;
-    const path = location.pathname;
-    const jofogas = site === "www.jofogas.hu" && /^\/ai\/form\/\d+\/?$/.test(path);
-    const hardverapro = site === "hardverapro.hu" && path === "/hirdetesfeladas/uj.php";
-    if (location.protocol !== "https:" || (!jofogas && !hardverapro)) {
-        return "Nyisd meg a Jófogás vagy a HardverApró bejelentkezett feladási űrlapját.";
+function fillListing({listing, category, photos, adapter}) {
+    if (location.origin !== adapter.origin || !new RegExp(adapter.path).test(location.pathname)) {
+        return "A lap már nem a bejelentkezett feladási űrlap.";
     }
     if (!listing || typeof listing.title !== "string" || !listing.title.trim()) {
         return "A hirdetés címe hiányzik.";
@@ -318,14 +372,14 @@ function fillListing({listing, category, photos}) {
         filled.push(label);
     }
 
-    const firstStep = jofogas && path.replace(/\/$/, "") === "/ai/form/0";
+    const firstStep = location.pathname.replace(/\/$/, "") === adapter.titleFallbackPath;
     const textInputs = textFields.filter(field => field instanceof HTMLInputElement);
     const title = uniqueField(/hirdetes (neve|cime)|(^|\s)(title|subject)(\s|$)/)
         ?? (firstStep && textInputs.length === 1 ? textInputs[0] : null);
     apply("cím", title, listing.title);
     const editors = textFields.filter(field => field.isContentEditable);
     const description = uniqueField(/leiras|(^|\s)(description|body)(\s|$)/)
-        ?? (hardverapro && editors.length === 1 ? editors[0] : null);
+        ?? (adapter.richTextFallback && editors.length === 1 ? editors[0] : null);
     apply("leírás", description, listing.description);
     apply("ár", uniqueField(/(^|\s)(ar|price)(\s|$)/), listing.price);
     apply("márka", uniqueField(/(^|\s)(marka|brand)(\s|$)/), listing.brand);

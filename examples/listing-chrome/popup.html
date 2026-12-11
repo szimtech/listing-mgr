@@ -21,6 +21,15 @@ output { display: block; margin-block: 12px; white-space: pre-wrap; }
   <label>Fotók (JPEG, PNG vagy WebP) <input id="photos" type="file" accept="image/jpeg,image/png,image/webp" multiple></label>
   <output id="photo-status"></output>
   <label>Leírás <textarea name="description" required></textarea></label>
+  <fieldset>
+    <legend>Hirdetésjavaslat fotóból vagy leírásból</legend>
+    <button type="button" id="chat-sign-in">Continue with ChatGPT</button>
+    <button type="button" id="chat-refresh">Kapcsolat ellenőrzése</button>
+    <button type="button" id="chat-sign-out">Kijelentkezés</button>
+    <label>ChatGPT-modell <select id="chat-model"></select></label>
+    <button type="button" id="chat-suggest" disabled>Üres termékmezők kitöltése</button>
+    <output id="chat-status" aria-live="polite"></output>
+  </fieldset>
   <label>Cím <input name="title" required maxlength="70"></label>
   <label>Ár (Ft) <input name="price" inputmode="numeric" pattern="[0-9]+"></label>
   <label>Állapot <select name="condition">
@@ -40,19 +49,11 @@ output { display: block; margin-block: 12px; white-space: pre-wrap; }
     <button type="button" id="prepare">Előkészítés a leírásból</button>
     <button type="button" id="research">Hasonló hirdetések és árjavaslat</button>
     <output id="research-status" aria-live="polite"></output>
-    <details><summary>Fotó és leírás előkészítése ChatGPT-ben</summary>
-    <button type="button" id="prepare-chat">Előkészítési kérés másolása és ChatGPT megnyitása</button>
-    <label>ChatGPT válasza (JSON) <textarea id="suggestion" placeholder="Illeszd be a ChatGPT strukturált válaszát"></textarea></label>
-    <button type="button" id="apply-suggestion">Hirdetésjavaslat alkalmazása</button>
-    </details>
     <ul id="comparables"></ul>
   </fieldset>
   <fieldset>
     <legend>Piacterek</legend>
-    <label><input type="checkbox" name="jofogas" checked> Jófogás</label>
-    <label>Jófogás kategória a feladási űrlaphoz <input name="jofogasCategory" placeholder="Kategória neve a legördülő listában"></label>
-    <label><input type="checkbox" name="hardverapro" checked> HardverApró</label>
-    <label>HardverApró kategória a feladási űrlaphoz <input name="hardveraproCategory" placeholder="Kategória neve a legördülő listában"></label>
+    <div id="marketplaces"></div>
   </fieldset>
   <button id="fill" disabled>Kijelölt űrlapok előkészítése</button>
 </form>
@@ -94,6 +95,7 @@ output { display: block; margin-block: 12px; white-space: pre-wrap; }
 </details>
 <script src="inventory.js"></script>
 <script src="tracking.js"></script>
+<script src="marketplaces.js"></script>
 <script src="search.js"></script>
 <script src="popup.js"></script>
 </html>

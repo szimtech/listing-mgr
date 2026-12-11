@@ -1,7 +1,7 @@
 "use strict";
 
 const ListingSearch = (() => {
-    const domains = {jofogas: "jofogas.hu", hardverapro: "hardverapro.hu"};
+    const domains = Object.fromEntries(Object.entries(marketplaces).map(([id, site]) => [id, site.domain]));
     const provider = document.getElementById("search-provider");
     const brightKey = document.getElementById("bright-key");
     const brightZone = document.getElementById("bright-zone");
@@ -103,8 +103,8 @@ const ListingSearch = (() => {
         try { url = new URL(result.url); } catch { return null; }
         if (url.protocol !== "https:" || url.username || url.password) return null;
         const host = url.hostname.replace(/^www\./, "");
-        const isListing = (host === domains.hardverapro && /^\/apro\/[^/]+(?:\/|$)/.test(url.pathname))
-            || ((host === domains.jofogas || host.endsWith(".jofogas.hu")) && /[_-]\d+\.html?$/i.test(url.pathname));
+        const isListing = Object.values(marketplaces).some(site =>
+            (host === site.domain || host.endsWith(`.${site.domain}`)) && site.listingPath.test(url.pathname));
         if (!isListing) return null;
         url.search = "";
         url.hash = "";

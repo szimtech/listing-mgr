@@ -1,101 +1,213 @@
 <!doctype html>
 <html lang="hu">
-<meta charset="utf-8">
-<title>Hirdetéskezelő</title>
-<style>
-:root { color-scheme: light dark; font: 14px system-ui; }
-body { margin: 20px; }
-h1 { font-size: 21px; }
-label { display: grid; gap: 5px; margin-block: 10px; }
-input, textarea, button { font: inherit; padding: 8px; }
-textarea { min-height: 100px; resize: vertical; }
-fieldset { margin-block: 16px; }
-fieldset label { display: block; }
-output { display: block; margin-block: 12px; white-space: pre-wrap; }
-</style>
-<h1>Hirdetésfeladás</h1>
-<form id="draft">
-  <label>Tétel a készletlistából <select id="inventory-item"><option value="">Válassz tételt</option></select></label>
-  <button type="button" id="load-inventory">Tétel betöltése a piszkozatba</button>
-  <output id="inventory-status" aria-live="polite"></output>
-  <label>Fotók (JPEG, PNG vagy WebP) <input id="photos" type="file" accept="image/jpeg,image/png,image/webp" multiple></label>
-  <output id="photo-status"></output>
-  <label>Leírás <textarea name="description" required></textarea></label>
-  <fieldset>
-    <legend>Hirdetésjavaslat fotóból vagy leírásból</legend>
-    <button type="button" id="chat-sign-in">Continue with ChatGPT</button>
-    <button type="button" id="chat-refresh">Kapcsolat ellenőrzése</button>
-    <button type="button" id="chat-sign-out">Kijelentkezés</button>
-    <label>ChatGPT-modell <select id="chat-model"></select></label>
-    <button type="button" id="chat-suggest" disabled>Üres termékmezők kitöltése</button>
-    <output id="chat-status" aria-live="polite"></output>
-  </fieldset>
-  <label>Cím <input name="title" required maxlength="70"></label>
-  <label>Ár (Ft) <input name="price" inputmode="numeric" pattern="[0-9]+"></label>
-  <label>Állapot <select name="condition">
-    <option value="">Válassz állapotot</option><option>Új</option><option>Újszerű</option>
-    <option>Használt</option><option>Hibás</option>
-  </select></label>
-  <label>Márka <input name="brand"></label>
-  <label>Modell <input name="model"></label>
-  <label>Település <input name="location"></label>
-  <fieldset>
-    <legend>Előkészítés és ár</legend>
-    <label>Eladási cél <select name="urgency">
-      <option value="quick">Sürgős eladás</option>
-      <option value="balanced" selected>Kiegyensúlyozott</option>
-      <option value="higher">Magasabb ár</option>
-    </select></label>
-    <button type="button" id="prepare">Előkészítés a leírásból</button>
-    <button type="button" id="research">Hasonló hirdetések és árjavaslat</button>
-    <output id="research-status" aria-live="polite"></output>
-    <ul id="comparables"></ul>
-  </fieldset>
-  <fieldset>
-    <legend>Piacterek</legend>
-    <div id="marketplaces"></div>
-  </fieldset>
-  <button id="fill" disabled>Kijelölt űrlapok előkészítése</button>
-</form>
-<output id="result" aria-live="polite"></output>
-<section>
-  <h2>Feladott hirdetések</h2>
-  <button type="button" id="save-active-listing">Aktív hirdetési lap mentése</button>
-  <output id="tracking-status" aria-live="polite"></output>
-  <ul id="published-list"></ul>
-</section>
-<form id="searches">
-  <fieldset>
-    <legend>Vételi keresések</legend>
-    <label>Mentett keresés <select id="saved-search"><option value="">Új keresés</option></select></label>
-    <label>Mit keresel? <input name="query" required maxlength="200" placeholder="MacBook Pro M1, 16 GB RAM"></label>
-    <label>Árplafon (Ft) <input name="budget" type="number" min="1" step="1"></label>
-    <button type="submit">Ajánlatok keresése</button>
-    <button type="button" id="save-search">Keresés mentése</button>
-    <button type="button" id="delete-search" disabled>Törlés</button>
-    <output id="search-status" aria-live="polite"></output>
-    <ol id="search-results"></ol>
-  </fieldset>
-</form>
-<details id="research-settings">
-  <summary>Keresőszolgáltató beállítása</summary>
-  <label>Szolgáltató <select id="search-provider">
-    <option value="bright">Bright Data SERP</option>
-    <option value="exa">Exa Lite</option>
-  </select></label>
-  <div id="bright-settings">
-    <label>Bright Data API-kulcs ehhez a munkamenethez <input id="bright-key" type="password" autocomplete="off"></label>
-    <label>SERP API-zóna neve (például listing) <input id="bright-zone" autocomplete="off"></label>
-    <a href="https://brightdata.com/cp/learn_more/serp-api" target="_blank" rel="noopener noreferrer">Bright Data SERP beállítása</a>
-  </div>
-  <div id="exa-settings" hidden>
-    <label>Exa API-kulcs ehhez a munkamenethez <input id="exa-key" type="password" autocomplete="off"></label>
-    <a href="https://dashboard.exa.ai/" target="_blank" rel="noopener noreferrer">Exa kezelőpult</a>
-  </div>
-</details>
-<script src="inventory.js"></script>
-<script src="tracking.js"></script>
-<script src="marketplaces.js"></script>
-<script src="search.js"></script>
-<script src="popup.js"></script>
+  <meta charset="utf-8" />
+  <title>Hirdetéskezelő</title>
+  <style>
+    :root {
+      color-scheme: light dark;
+      font: 14px system-ui;
+    }
+    body {
+      margin: 20px;
+    }
+    h1 {
+      font-size: 21px;
+    }
+    label {
+      display: grid;
+      gap: 5px;
+      margin-block: 10px;
+    }
+    input,
+    textarea,
+    button {
+      font: inherit;
+      padding: 8px;
+    }
+    textarea {
+      min-height: 100px;
+      resize: vertical;
+    }
+    fieldset {
+      margin-block: 16px;
+    }
+    fieldset label {
+      display: block;
+    }
+    output {
+      display: block;
+      margin-block: 12px;
+      white-space: pre-wrap;
+    }
+    #fill {
+      background: #198754;
+      border: 1px solid #146c43;
+      color: white;
+      cursor: pointer;
+    }
+    #fill:hover:not(:disabled) {
+      background: #157347;
+    }
+    #fill:focus-visible {
+      outline: 2px solid #75b798;
+      outline-offset: 2px;
+    }
+    #fill:disabled {
+      cursor: not-allowed;
+      opacity: 0.65;
+    }
+  </style>
+  <h1>Hirdetésfeladás</h1>
+  <form id="draft">
+    <label>
+      Tétel a készletlistából
+      <select id="inventory-item">
+        <option value="">Válassz tételt</option>
+      </select>
+    </label>
+    <button type="button" id="load-inventory">Tétel betöltése a piszkozatba</button>
+    <output id="inventory-status" aria-live="polite"></output>
+    <label>
+      Fotók hozzáadása (JPEG, PNG vagy WebP; legfeljebb 8 kép, összesen 5,8 MB)
+      <input id="photos" type="file" accept="image/jpeg,image/png,image/webp" multiple />
+    </label>
+    <output id="photo-status"></output>
+    <ul id="photo-list"></ul>
+    <label>
+      Leírás
+      <textarea name="description" required></textarea>
+    </label>
+    <fieldset>
+      <legend>Hirdetésjavaslat fotóból vagy leírásból</legend>
+      <button type="button" id="chat-sign-in">Continue with ChatGPT</button>
+      <button type="button" id="chat-refresh">Kapcsolat ellenőrzése</button>
+      <button type="button" id="chat-sign-out">Kijelentkezés</button>
+      <label>
+        ChatGPT-modell
+        <select id="chat-model"></select>
+      </label>
+      <button type="button" id="chat-suggest" disabled>Üres termékmezők kitöltése</button>
+      <output id="chat-status" aria-live="polite"></output>
+    </fieldset>
+    <label>
+      Cím
+      <input name="title" required maxlength="70" />
+    </label>
+    <label>
+      Ár (Ft)
+      <input name="price" inputmode="numeric" pattern="[0-9]+" />
+    </label>
+    <label>
+      Állapot
+      <select name="condition">
+        <option value="">Válassz állapotot</option>
+        <option>Új</option>
+        <option>Újszerű</option>
+        <option>Használt</option>
+        <option>Hibás</option>
+      </select>
+    </label>
+    <label>
+      Márka
+      <input name="brand" />
+    </label>
+    <label>
+      Modell
+      <input name="model" />
+    </label>
+    <label>
+      Település
+      <input name="location" />
+    </label>
+    <label>
+      Irányítószám
+      <input name="zipcode" inputmode="numeric" maxlength="4" pattern="[0-9]{4}" autocomplete="postal-code" />
+    </label>
+    <fieldset>
+      <legend>Előkészítés és ár</legend>
+      <label>
+        Eladási cél
+        <select name="urgency">
+          <option value="quick">Sürgős eladás</option>
+          <option value="balanced" selected>Kiegyensúlyozott</option>
+          <option value="higher">Magasabb ár</option>
+        </select>
+      </label>
+      <button type="button" id="prepare">Előkészítés a leírásból</button>
+      <button type="button" id="research">Hasonló hirdetések és árjavaslat</button>
+      <output id="research-status" aria-live="polite"></output>
+      <ul id="comparables"></ul>
+    </fieldset>
+    <fieldset>
+      <legend>Piacterek</legend>
+      <div id="marketplaces"></div>
+    </fieldset>
+    <button id="fill" disabled>Kijelölt űrlapok előkészítése</button>
+  </form>
+  <output id="result" aria-live="polite"></output>
+  <section>
+    <h2>Feladott hirdetések</h2>
+    <button type="button" id="save-active-listing">Aktív hirdetési lap mentése</button>
+    <output id="tracking-status" aria-live="polite"></output>
+    <ul id="published-list"></ul>
+  </section>
+  <form id="searches">
+    <fieldset>
+      <legend>Vételi keresések</legend>
+      <label>
+        Mentett keresés
+        <select id="saved-search">
+          <option value="">Új keresés</option>
+        </select>
+      </label>
+      <label>
+        Mit keresel?
+        <input name="query" required maxlength="200" placeholder="MacBook Pro M1, 16 GB RAM" />
+      </label>
+      <label>
+        Árplafon (Ft)
+        <input name="budget" type="number" min="1" step="1" />
+      </label>
+      <button type="submit">Ajánlatok keresése</button>
+      <button type="button" id="save-search">Keresés mentése</button>
+      <button type="button" id="delete-search" disabled>Törlés</button>
+      <output id="search-status" aria-live="polite"></output>
+      <ol id="search-results"></ol>
+    </fieldset>
+  </form>
+  <details id="research-settings">
+    <summary>Keresőszolgáltató beállítása</summary>
+    <label>
+      Szolgáltató
+      <select id="search-provider">
+        <option value="bright">Bright Data SERP</option>
+        <option value="exa">Exa Lite</option>
+      </select>
+    </label>
+    <div id="bright-settings">
+      <label>
+        Bright Data API-kulcs ehhez a munkamenethez
+        <input id="bright-key" type="password" autocomplete="off" />
+      </label>
+      <label>
+        SERP API-zóna neve (például listing)
+        <input id="bright-zone" autocomplete="off" />
+      </label>
+      <a href="https://brightdata.com/cp/learn_more/serp-api" target="_blank" rel="noopener noreferrer"
+        >Bright Data SERP beállítása</a
+      >
+    </div>
+    <div id="exa-settings" hidden>
+      <label>
+        Exa API-kulcs ehhez a munkamenethez
+        <input id="exa-key" type="password" autocomplete="off" />
+      </label>
+      <a href="https://dashboard.exa.ai/" target="_blank" rel="noopener noreferrer">Exa kezelőpult</a>
+    </div>
+  </details>
+  <script src="inventory.js"></script>
+  <script src="tracking.js"></script>
+  <script src="marketplaces.js"></script>
+  <script src="search.js"></script>
+  <script src="popup.js"></script>
 </html>

@@ -3,6 +3,15 @@ chrome.sidePanel.setPanelBehavior({openPanelOnActionClick: true}).catch(console.
 importScripts("listing-url.js");
 
 let trackingQueue = Promise.resolve();
+function isListingForm(rawUrl) {
+    if (!rawUrl) return false;
+    const url = new URL(rawUrl);
+    return (
+        (url.origin === "https://www.jofogas.hu" && /^\/ai\/form\/\d+\/?$/.test(url.pathname)) ||
+        (url.origin === "https://hardverapro.hu" && url.pathname === "/hirdetesfeladas/uj.php")
+    );
+}
+
 function updateTracking(operation) {
     const next = trackingQueue.then(operation);
     trackingQueue = next.catch(console.error);
@@ -19,6 +28,46 @@ async function savePublished(rawUrl, title) {
 
 chrome.runtime.onMessage.addListener((message, sender, respond) => {
     if (sender.id !== chrome.runtime.id) return;
+    if (message?.type === "get-listing-draft") {
+        if (!sender.tab || sender.frameId !== 0 || !isListingForm(sender.url)) {
+            respond({draft: null});
+            return;
+        }
+        const key = `listingDraft:${sender.tab.id}`;
+        Promise.all([chrome.storage.session.get(key), chrome.storage.session.get("photos")])
+            .then(([values, photoValues]) => {
+                const draft = values[key];
+                if (!draft || Date.now() - draft.savedAt > 30 * 60 * 1000) {
+                    chrome.storage.session.remove(key);
+                    respond({draft: null});
+                    return;
+                }
+                respond({draft: {...draft, photos: draft.photosApplied ? [] : (photoValues.photos ?? [])}});
+            })
+            .catch(() => respond({draft: null}));
+        return true;
+    }
+    if (message?.type === "listing-photos-applied") {
+        if (!sender.tab || sender.frameId !== 0 || !isListingForm(sender.url)) {
+            respond({ok: false});
+            return;
+        }
+        const key = `listingDraft:${sender.tab.id}`;
+        chrome.storage.session
+            .get(key)
+            .then((values) => {
+                const draft = values[key];
+                if (draft) {
+                    draft.photosApplied = true;
+                    return chrome.storage.session.set({[key]: draft});
+                }
+            })
+            .then(
+                () => respond({ok: true}),
+                () => respond({ok: false})
+            );
+        return true;
+    }
     if (message?.type === "watch-publication") {
         const tab = sender.tab;
         if (!tab || sender.frameId !== 0 || !sender.url) return;
@@ -27,10 +76,17 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
         const hardverapro = url.origin === "https://hardverapro.hu" && url.pathname === "/hirdetesfeladas/uj.php";
         if (!jofogas && !hardverapro) return;
         updateTracking(async () => {
-            await chrome.storage.session.set({[`publication:${tab.id}`]: {
-                host: url.hostname, title: message.title, startedAt: Date.now()
-            }});
-        }).then(() => respond({ok: true}), () => respond({ok: false}));
+            await chrome.storage.session.set({
+                [`publication:${tab.id}`]: {
+                    host: url.hostname,
+                    title: message.title,
+                    startedAt: Date.now()
+                }
+            });
+        }).then(
+            () => respond({ok: true}),
+            () => respond({ok: false})
+        );
         return true;
     }
     if (sender.tab || !sender.url?.startsWith(chrome.runtime.getURL("popup.html"))) return;
@@ -46,11 +102,17 @@ chrome.runtime.onMessage.addListener((message, sender, respond) => {
         if (!saved) throw Error("A mentett hirdetés már nem érhető el.");
         saved.sold = !saved.sold;
         await chrome.storage.local.set({published});
-    }).then(() => respond({ok: true}), error => respond({error: error.message}));
+    }).then(
+        () => respond({ok: true}),
+        (error) => respond({error: error.message})
+    );
     return true;
 });
 
 chrome.tabs.onUpdated.addListener((tabId, change, tab) => {
+    if (change.url && !isListingForm(change.url)) {
+        updateTracking(() => chrome.storage.session.remove(`listingDraft:${tabId}`));
+    }
     if (change.status !== "complete" || !tab.url) return;
     updateTracking(async () => {
         const key = `publication:${tabId}`;
@@ -67,6 +129,6 @@ chrome.tabs.onUpdated.addListener((tabId, change, tab) => {
     });
 });
 
-chrome.tabs.onRemoved.addListener(tabId => {
-    updateTracking(() => chrome.storage.session.remove(`publication:${tabId}`));
+chrome.tabs.onRemoved.addListener((tabId) => {
+    updateTracking(() => chrome.storage.session.remove([`publication:${tabId}`, `listingDraft:${tabId}`]));
 });

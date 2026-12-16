@@ -8,6 +8,7 @@
     "https://www.jofogas.hu/*",
     "https://hardverapro.hu/*",
     "https://www.facebook.com/*",
+    "https://www.vinted.hu/*",
     "https://api.exa.ai/*",
     "https://ub.api.brightdata.com/*",
     "http://127.0.0.1/*"
@@ -26,7 +27,8 @@
       "matches": [
         "https://www.jofogas.hu/ai/form/*",
         "https://hardverapro.hu/hirdetesfeladas/uj.php*",
-        "https://www.facebook.com/marketplace/create/item*"
+        "https://www.facebook.com/marketplace/create/item*",
+        "https://www.vinted.hu/items/new*"
       ],
       "js": ["watch-publication.js", "listing-autofill.js"]
     }

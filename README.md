@@ -1,6 +1,6 @@
 # Hirdetéskezelő
 
-Chrome-oldalsáv hirdetési piszkozatok előkészítéséhez és vételi keresésekhez a Jófogáson és a HardverAprón.
+Chrome-oldalsáv hirdetési piszkozatok előkészítéséhez és vételi keresésekhez a Jófogáson, a HardverAprón, a Facebook Marketplace-en és a Vinteden.
 
 ## Telepítés
 

@@ -30,6 +30,13 @@ const marketplaces = Object.freeze({
     listingPath: /^\/marketplace\/item\/\d+\/?$/,
     facebookMarketplace: true,
   },
+  vinted: {
+    name: 'Vinted',
+    domain: 'vinted.hu',
+    url: 'https://www.vinted.hu/items/new',
+    path: /^\/items\/new\/?$/,
+    vintedMarketplace: true,
+  },
 });
 
 function hardveraproCategoryPathsFromResponse(data) {

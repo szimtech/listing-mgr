@@ -265,6 +265,59 @@ form.addEventListener('submit', async (event) => {
             categoryPathWarning = ` A Facebook-kategóriajavaslat nem sikerült: ${error.message}`;
           }
         }
+        if (site.vintedMarketplace) {
+          try {
+            const selectedPath = [];
+            let selectedScore = 0;
+            let complete = false;
+            for (let level = 0; level < 12; level += 1) {
+              const state = await chrome.tabs.sendMessage(tab.id, { type: 'get-vinted-category-options' });
+              if (state.error) throw Error(state.error);
+              if (state.selected) {
+                complete = true;
+                break;
+              }
+              if (!Array.isArray(state.options) || !state.options.length) {
+                throw Error('A Vinted nem adott kategória-opciókat.');
+              }
+              const { suggestion } = await chatRequest('/suggest', {
+                listing: draft.listing,
+                photos,
+                model: modelPicker.value,
+                categoryPaths: jofogasCategoryPaths,
+                hardveraproCategoryPaths: [],
+                vintedCategoryOptions: state.options.map((option) => option.label),
+                vintedCategoryPath: selectedPath,
+              });
+              const option = state.options.find((item) => item.label === suggestion.vintedCategory);
+              if (
+                !option ||
+                !Number.isInteger(suggestion.vintedCategoryMatchPercent) ||
+                suggestion.vintedCategoryMatchPercent < 0 ||
+                suggestion.vintedCategoryMatchPercent > 100
+              ) {
+                throw Error('A ChatGPT érvénytelen Vinted-kategóriajavaslatot adott.');
+              }
+              selectedPath.push(option.label);
+              selectedScore = suggestion.vintedCategoryMatchPercent;
+              const selection = await chrome.tabs.sendMessage(tab.id, {
+                type: 'select-vinted-category-option',
+                id: option.id,
+              });
+              if (selection.error) throw Error(selection.error);
+              complete = Boolean(selection.complete);
+            }
+            if (!complete) throw Error('A Vinted kategóriafa túl mély vagy nem fejeződött be.');
+            if (selectedPath.length) {
+              draft.categories[key] = selectedPath.join(' > ');
+              field(`${key}Category`).value = draft.categories[key];
+              await saveDraft();
+              categoryPathWarning = ` ChatGPT Vinted-kategória: ${draft.categories[key]} (${selectedScore}% egyezés az utolsó szinten).`;
+            }
+          } catch (error) {
+            categoryPathWarning = ` A Vinted-kategóriaválasztás nem sikerült: ${error.message}`;
+          }
+        }
         const autofill = {
           listing: draft.listing,
           category: draft.categories[key],
@@ -278,6 +331,7 @@ form.addEventListener('submit', async (event) => {
             categoryButtons: site.categoryButtons,
             hierarchicalCategoryButtons: site.hierarchicalCategoryButtons,
             facebookMarketplace: site.facebookMarketplace,
+            vintedMarketplace: site.vintedMarketplace,
           },
         };
         const pending = {

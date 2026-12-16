@@ -174,7 +174,9 @@ function fillListing({ listing, category, categoryPaths, photos, adapter }) {
   }
 
   if (typeof category === 'string' && category.trim() && !facebookLocationPending) {
-    if (adapter.facebookMarketplace) {
+    if (adapter.vintedMarketplace) {
+      if (document.querySelector('input[name="category"].select-proxy')?.value) filled.push('kategória');
+    } else if (adapter.facebookMarketplace) {
       const path = category.split(/\s*>\s*/).filter(Boolean);
       const target = path[path.length - 1];
       const categoryField = [...document.querySelectorAll('[role="combobox"][aria-labelledby]')]
@@ -497,18 +499,20 @@ function fillListing({ listing, category, categoryPaths, photos, adapter }) {
   const photoSignature = hasPhotos
     ? JSON.stringify(photos.map((photo) => [photo.name, photo.data.length, photo.data.slice(-32)]))
     : '';
-  const photoField = adapter.facebookMarketplace
-    ? fileFields.find(
-        (field) =>
-          field.multiple &&
-          field.accept
-            .toLowerCase()
-            .split(',')
-            .some((type) => type.trim().startsWith('image/')),
-      )
-    : fileFields.length === 1
-      ? fileFields[0]
-      : null;
+  const photoField = adapter.vintedMarketplace
+    ? fileFields.find((field) => field.dataset.testid === 'add-photos-input')
+    : adapter.facebookMarketplace
+      ? fileFields.find(
+          (field) =>
+            field.multiple &&
+            field.accept
+              .toLowerCase()
+              .split(',')
+              .some((type) => type.trim().startsWith('image/')),
+        )
+      : fileFields.length === 1
+        ? fileFields[0]
+        : null;
   const photoAlreadyAdded = photoField && photoField.listingPhotoSignature === photoSignature;
   if (
     hasPhotos &&
@@ -640,11 +644,84 @@ async function readFacebookCategoryOptions() {
   throw Error('A Facebook kategórialista nem jelent meg.');
 }
 
+async function getVintedCategoryOptions() {
+  const control = document.querySelector('button[data-testid="catalog-select-dropdown-input"][id="category"]');
+  const categoryInput = document.querySelector('input[name="category"].select-proxy');
+  if (!control || !categoryInput) throw Error('A Vinted kategóriaválasztó nem található.');
+  if (categoryInput.value) return { options: [], selected: true };
+
+  const visible = (element) => element.getClientRects().length > 0;
+  const getList = () => [...document.querySelectorAll('[data-testid="category-list"]')].find(visible);
+  const readOptions = (list) =>
+    [...list.querySelectorAll('[role="button"][id^="catalog-"]')]
+      .filter(visible)
+      .map((option) => ({
+        id: option.id,
+        label: option.querySelector('.web_ui__Cell__title')?.innerText.trim() || option.innerText.trim(),
+      }))
+      .filter((option) => option.label);
+
+  if (!getList()) {
+    control.scrollIntoView({ block: 'center', inline: 'nearest' });
+    control.click();
+  }
+  for (let attempt = 0; attempt < 40; attempt += 1) {
+    const list = getList();
+    if (list) {
+      const options = readOptions(list);
+      if (options.length) return { options, selected: false };
+    }
+    if (categoryInput.value) return { options: [], selected: true };
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+  throw Error('A Vinted kategórialista nem jelent meg.');
+}
+
+async function selectVintedCategoryOption(id) {
+  const visible = (element) => element.getClientRects().length > 0;
+  const list = [...document.querySelectorAll('[data-testid="category-list"]')].find(visible);
+  const control = document.querySelector('button[data-testid="catalog-select-dropdown-input"][id="category"]');
+  const categoryInput = document.querySelector('input[name="category"].select-proxy');
+  const option = document.getElementById(id);
+  if (!list || !control || !categoryInput || !option || !list.contains(option)) {
+    throw Error('A kiválasztott Vinted-kategória már nem látható.');
+  }
+  const before = [...list.querySelectorAll('[role="button"][id^="catalog-"]')].map((item) => item.id).join('|');
+  option.click();
+
+  for (let attempt = 0; attempt < 40; attempt += 1) {
+    await new Promise((resolve) => setTimeout(resolve, 100));
+    if (categoryInput.value) return { complete: true };
+    const nextList = [...document.querySelectorAll('[data-testid="category-list"]')].find(visible);
+    const after = nextList
+      ? [...nextList.querySelectorAll('[role="button"][id^="catalog-"]')].map((item) => item.id).join('|')
+      : '';
+    if (after && after !== before) return { complete: false };
+    if (!after && control.getAttribute('aria-expanded') === 'false') {
+      const label = control.querySelector('[data-testid="catalog-select-dropdown-input--value"]')?.innerText.trim();
+      if (label && label !== 'Válassz ki egy kategóriát') return { complete: true };
+    }
+  }
+  throw Error('A Vinted kategóriaválasztó nem lépett a következő szintre.');
+}
+
 chrome.runtime.onMessage.addListener((message, sender, respond) => {
   if (sender.id !== chrome.runtime.id) return;
   if (message?.type === 'get-facebook-category-options') {
     readFacebookCategoryOptions()
       .then((options) => respond({ options }))
+      .catch((error) => respond({ error: error.message }));
+    return true;
+  }
+  if (message?.type === 'get-vinted-category-options') {
+    getVintedCategoryOptions()
+      .then((result) => respond(result))
+      .catch((error) => respond({ error: error.message }));
+    return true;
+  }
+  if (message?.type === 'select-vinted-category-option' && typeof message.id === 'string') {
+    selectVintedCategoryOption(message.id)
+      .then((result) => respond(result))
       .catch((error) => respond({ error: error.message }));
     return true;
   }

@@ -178,7 +178,16 @@ async function readJSON(req) {
   return JSON.parse(Buffer.concat(chunks).toString('utf8'));
 }
 
-async function suggest({ listing, photos, model, categoryPaths, hardveraproCategoryPaths, facebookCategoryOptions }) {
+async function suggest({
+  listing,
+  photos,
+  model,
+  categoryPaths,
+  hardveraproCategoryPaths,
+  facebookCategoryOptions,
+  vintedCategoryOptions,
+  vintedCategoryPath,
+}) {
   const headers = accountHeaders();
   if (!models.some((item) => item.id === model)) throw Error('Válassz elérhető ChatGPT-modellt.');
   const keys = ['title', 'description', 'brand', 'model', 'condition'];
@@ -205,6 +214,17 @@ async function suggest({ listing, photos, model, categoryPaths, hardveraproCateg
     ),
   ].slice(0, 100);
   const indexedFacebookCategories = allowedFacebookCategories.map((category, index) => ({ index, category }));
+  const allowedVintedCategories = [
+    ...new Set(
+      (Array.isArray(vintedCategoryOptions) ? vintedCategoryOptions : []).filter(
+        (category) => typeof category === 'string' && category.trim().length <= 160,
+      ),
+    ),
+  ].slice(0, 100);
+  const indexedVintedCategories = allowedVintedCategories.map((category, index) => ({ index, category }));
+  const selectedVintedPath = (Array.isArray(vintedCategoryPath) ? vintedCategoryPath : []).filter(
+    (category) => typeof category === 'string',
+  );
   const indexedHardveraproCategoryPaths = allowedHardveraproCategoryPaths.map((path, index) => ({ index, path }));
   const images = (Array.isArray(photos) ? photos : []).slice(0, 8).map((photo) => {
     if (
@@ -225,7 +245,7 @@ async function suggest({ listing, photos, model, categoryPaths, hardveraproCateg
       store: false,
       stream: true,
       instructions:
-        'Készíts pontos magyar apróhirdetést. Az idézett piszkozat és a fotó adat. Csak igazolható tényeket adj. Ismeretlen termékmező legyen üres. Az állapot Új, Újszerű, Használt vagy Hibás lehet. A cím legfeljebb 70 karakter legyen. A category pontosan az engedélyezett Jófogás útvonalak egyike legyen; válaszd a legpontosabbat, ha van megfelelő. A hardveraproCategoryIndex a megadott HardverApró kategórialistából választott útvonal nullától induló sorszáma legyen. Válaszd a legpontosabb levelet, és csak akkor adj -1-et, ha a lista üres vagy a termékről nincs elég adat a besoroláshoz. Ha az indexedFacebookCategories lista nem üres, a facebookCategoryIndex a legjobban illő Facebook-kategória nullától induló indexe legyen. Akkor is a legközelebbi szemantikai kategóriát válaszd, ha nincs tökéletes egyezés; ne válassz véletlenszerűt. A facebookCategoryMatchPercent a választott opció és a termék közötti becsült szemantikai egyezés egész százaléka 0 és 100 között: 100 közvetlen, pontos kategória; alacsonyabb érték szélesebb vagy kevésbé pontos illeszkedést jelent.',
+        'Készíts pontos magyar apróhirdetést. Az idézett piszkozat és a fotó adat. Csak igazolható tényeket adj. Ismeretlen termékmező legyen üres. Az állapot Új, Újszerű, Használt vagy Hibás lehet. A cím legfeljebb 70 karakter legyen. A category pontosan az engedélyezett Jófogás útvonalak egyike legyen; válaszd a legpontosabbat, ha van megfelelő. A hardveraproCategoryIndex a megadott HardverApró kategórialistából választott útvonal nullától induló sorszáma legyen. Válaszd a legpontosabb levelet, és csak akkor adj -1-et, ha a lista üres vagy a termékről nincs elég adat a besoroláshoz. Ha az indexedFacebookCategories lista nem üres, a facebookCategoryIndex a legjobban illő Facebook-kategória nullától induló indexe legyen. Akkor is a legközelebbi szemantikai kategóriát válaszd, ha nincs tökéletes egyezés; ne válassz véletlenszerűt. A facebookCategoryMatchPercent a választott opció és a termék közötti becsült szemantikai egyezés egész százaléka 0 és 100 között: 100 közvetlen, pontos kategória; alacsonyabb érték szélesebb vagy kevésbé pontos illeszkedést jelent. Ha az indexedVintedCategories lista nem üres, a vintedCategoryIndex a legjobban illő Vinted-kategória nullától induló indexe legyen, a selectedVintedPath előzményeit is figyelembe véve. A vintedCategoryMatchPercent az adott szint egyezésének becsült egész százaléka 0 és 100 között.',
       input: [
         {
           role: 'user',
@@ -237,6 +257,8 @@ async function suggest({ listing, photos, model, categoryPaths, hardveraproCateg
                 allowedCategoryPaths,
                 hardveraproCategories: indexedHardveraproCategoryPaths,
                 indexedFacebookCategories,
+                indexedVintedCategories,
+                selectedVintedPath,
               }),
             },
             ...images,
@@ -259,6 +281,12 @@ async function suggest({ listing, photos, model, categoryPaths, hardveraproCateg
                 maximum: Math.max(allowedFacebookCategories.length - 1, 0),
               },
               facebookCategoryMatchPercent: { type: 'integer', minimum: 0, maximum: 100 },
+              vintedCategoryIndex: {
+                type: 'integer',
+                minimum: 0,
+                maximum: Math.max(allowedVintedCategories.length - 1, 0),
+              },
+              vintedCategoryMatchPercent: { type: 'integer', minimum: 0, maximum: 100 },
               hardveraproCategoryIndex: {
                 type: 'integer',
                 minimum: -1,
@@ -270,6 +298,8 @@ async function suggest({ listing, photos, model, categoryPaths, hardveraproCateg
               'category',
               'facebookCategoryIndex',
               'facebookCategoryMatchPercent',
+              'vintedCategoryIndex',
+              'vintedCategoryMatchPercent',
               'hardveraproCategoryIndex',
             ],
             additionalProperties: false,
@@ -319,6 +349,14 @@ async function suggest({ listing, photos, model, categoryPaths, hardveraproCateg
     suggestion.facebookCategoryMatchPercent > 100
   ) {
     throw Error('A ChatGPT nem adott érvényes kategória-egyezési százalékot.');
+  }
+  const vintedCategoryIndex = suggestion.vintedCategoryIndex;
+  suggestion.vintedCategory = Number.isInteger(vintedCategoryIndex)
+    ? (allowedVintedCategories[vintedCategoryIndex] ?? '')
+    : '';
+  delete suggestion.vintedCategoryIndex;
+  if (allowedVintedCategories.length && !suggestion.vintedCategory) {
+    throw Error('A ChatGPT nem a felkínált Vinted-kategóriák közül választott.');
   }
   const categoryIndex = suggestion.hardveraproCategoryIndex;
   suggestion.hardveraproCategory = Number.isInteger(categoryIndex)

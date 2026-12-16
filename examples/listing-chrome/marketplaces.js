@@ -22,6 +22,14 @@ const marketplaces = Object.freeze({
     richTextFallback: true,
     listingPath: /^\/apro\/[^/]+(?:\/index\.html|\/)?$/,
   },
+  facebook: {
+    name: 'Facebook Marketplace',
+    domain: 'facebook.com',
+    url: 'https://www.facebook.com/marketplace/create/item',
+    path: /^\/marketplace\/create\/item\/?$/,
+    listingPath: /^\/marketplace\/item\/\d+\/?$/,
+    facebookMarketplace: true,
+  },
 });
 
 function hardveraproCategoryPathsFromResponse(data) {

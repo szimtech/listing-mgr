@@ -230,6 +230,41 @@ form.addEventListener('submit', async (event) => {
             categoryPathWarning = ` A kategóriajavaslat nem sikerült: ${error.message}`;
           }
         }
+        if (site.facebookMarketplace) {
+          try {
+            const { options, error } = await chrome.tabs.sendMessage(tab.id, {
+              type: 'get-facebook-category-options',
+            });
+            if (error) throw Error(error);
+            if (!Array.isArray(options) || !options.length) throw Error('A Facebook nem adott kategória-opciókat.');
+            const { suggestion } = await chatRequest('/suggest', {
+              listing: draft.listing,
+              photos,
+              model: modelPicker.value,
+              categoryPaths: jofogasCategoryPaths,
+              hardveraproCategoryPaths: [],
+              facebookCategoryOptions: options,
+            });
+            const suggestedCategory =
+              typeof suggestion.facebookCategory === 'string' ? suggestion.facebookCategory.trim() : '';
+            if (
+              !options.includes(suggestedCategory) ||
+              !Number.isInteger(suggestion.facebookCategoryMatchPercent) ||
+              suggestion.facebookCategoryMatchPercent < 0 ||
+              suggestion.facebookCategoryMatchPercent > 100
+            ) {
+              throw Error(
+                'A helyi ChatGPT-segéd régi verziójú vagy érvénytelen választ adott. Állítsd le, majd indítsd újra a tools/chatgpt-bridge.mjs folyamatot.',
+              );
+            }
+            draft.categories[key] = suggestedCategory;
+            field(`${key}Category`).value = suggestedCategory;
+            await saveDraft();
+            categoryPathWarning = ` ChatGPT-becslés: ${suggestedCategory} (${suggestion.facebookCategoryMatchPercent}% egyezés).`;
+          } catch (error) {
+            categoryPathWarning = ` A Facebook-kategóriajavaslat nem sikerült: ${error.message}`;
+          }
+        }
         const autofill = {
           listing: draft.listing,
           category: draft.categories[key],
@@ -242,6 +277,7 @@ form.addEventListener('submit', async (event) => {
             richTextFallback: site.richTextFallback,
             categoryButtons: site.categoryButtons,
             hierarchicalCategoryButtons: site.hierarchicalCategoryButtons,
+            facebookMarketplace: site.facebookMarketplace,
           },
         };
         const pending = {

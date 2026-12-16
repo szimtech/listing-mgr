@@ -1,12 +1,13 @@
 {
   "manifest_version": 3,
   "name": "Hirdetéskezelő",
-  "version": "1.7.0",
+  "version": "1.8.0",
   "minimum_chrome_version": "116",
   "permissions": ["sidePanel", "scripting", "storage"],
   "host_permissions": [
     "https://www.jofogas.hu/*",
     "https://hardverapro.hu/*",
+    "https://www.facebook.com/*",
     "https://api.exa.ai/*",
     "https://ub.api.brightdata.com/*",
     "http://127.0.0.1/*"
@@ -22,7 +23,11 @@
   },
   "content_scripts": [
     {
-      "matches": ["https://www.jofogas.hu/ai/form/*", "https://hardverapro.hu/hirdetesfeladas/uj.php*"],
+      "matches": [
+        "https://www.jofogas.hu/ai/form/*",
+        "https://hardverapro.hu/hirdetesfeladas/uj.php*",
+        "https://www.facebook.com/marketplace/create/item*"
+      ],
       "js": ["watch-publication.js", "listing-autofill.js"]
     }
   ]

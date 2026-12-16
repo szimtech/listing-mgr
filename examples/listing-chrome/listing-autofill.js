@@ -53,8 +53,16 @@ function fillListing({ listing, category, categoryPaths, photos, adapter }) {
     return matches.length === 1 ? matches[0] : null;
   };
   const filled = [];
-  function apply(label, field, value) {
-    if (!field || typeof value !== 'string' || !value.trim() || String(field.value ?? field.textContent).trim()) return;
+  function apply(label, field, value, overwrite = false) {
+    const currentValue = String(field?.value ?? field?.textContent ?? '').trim();
+    if (
+      !field ||
+      typeof value !== 'string' ||
+      !value.trim() ||
+      (!overwrite && currentValue) ||
+      (overwrite && currentValue === value.trim())
+    )
+      return;
     if (field.isContentEditable) {
       field.textContent = value;
     } else {
@@ -90,8 +98,57 @@ function fillListing({ listing, category, categoryPaths, photos, adapter }) {
     hardveraproBrandFields.length === 1 ? hardveraproBrandFields[0] : uniqueField(/(^|\s)(marka|brand)(\s|$)/);
   apply('márka', brandField, listing.brand);
   apply('modell', uniqueField(/(^|\s)(modell|model)(\s|$)/), listing.model);
-  apply('település', uniqueField(/(^|\s)(telepules|varos|location)(\s|$)/), listing.location);
-  apply('település', uniqueField(/(^|\s)(telepules|varos|location)(\s|$)/), listing.location);
+  const locationField = uniqueField(/(^|\s)(telepules|varos|location)(\s|$)/);
+  let facebookLocationPending = false;
+  let facebookLocationNeedsReview = false;
+  if (adapter.facebookMarketplace && locationField && listing.location?.trim()) {
+    const desiredLocation = listing.location.trim();
+    if (locationField.dataset.listingManagerLocationRequested !== desiredLocation) {
+      locationField.scrollIntoView({ block: 'center', inline: 'nearest' });
+      locationField.focus();
+      locationField.dataset.listingManagerLocationRequested = desiredLocation;
+      locationField.dataset.listingManagerLocationAttempts = '0';
+      apply('helyszín', locationField, desiredLocation, true);
+      facebookLocationPending = true;
+      setTimeout(scheduleApply, 250);
+    } else if (locationField.dataset.listingManagerLocationSelected !== desiredLocation) {
+      const locationCount = /([\d,.\s]+)\s+people checked in here/i;
+      const optionSelector = 'button,[role="option"],[role="button"],div';
+      const candidates = [...document.querySelectorAll(optionSelector)]
+        .filter(visible)
+        .map((element) => {
+          const text = element.innerText ?? '';
+          const matches = [...text.matchAll(new RegExp(locationCount.source, 'gi'))];
+          if (
+            matches.length !== 1 ||
+            [...element.querySelectorAll(optionSelector)].some((child) => locationCount.test(child.innerText ?? ''))
+          ) {
+            return null;
+          }
+          return { element, people: Number(matches[0][1].replace(/\D/g, '')) };
+        })
+        .filter(Boolean)
+        .sort((first, second) => second.people - first.people);
+      const bestLocation = candidates[0];
+      if (bestLocation) {
+        bestLocation.element.click();
+        locationField.dataset.listingManagerLocationSelected = desiredLocation;
+        filled.push('helyszín megerősítve');
+        setTimeout(scheduleApply, 250);
+      } else {
+        const attempts = Number(locationField.dataset.listingManagerLocationAttempts ?? 0);
+        if (attempts < 16) {
+          locationField.dataset.listingManagerLocationAttempts = String(attempts + 1);
+          facebookLocationPending = true;
+          setTimeout(scheduleApply, 250);
+        } else {
+          facebookLocationNeedsReview = true;
+        }
+      }
+    }
+  } else {
+    apply('település', locationField, listing.location);
+  }
   if (adapter.categoryButtons) {
     apply('irányítószám', uniqueField(/iranyitoszam|zipcode|zipinput/), listing.zipcode);
   }
@@ -116,8 +173,41 @@ function fillListing({ listing, category, categoryPaths, photos, adapter }) {
     selectProperty(uniqueSelect(/marka|brand/), listing.brand, 'márka');
   }
 
-  if (typeof category === 'string' && category.trim()) {
-    if (adapter.categoryButtons) {
+  if (typeof category === 'string' && category.trim() && !facebookLocationPending) {
+    if (adapter.facebookMarketplace) {
+      const path = category.split(/\s*>\s*/).filter(Boolean);
+      const target = path[path.length - 1];
+      const categoryField = [...document.querySelectorAll('[role="combobox"][aria-labelledby]')]
+        .filter(visible)
+        .find(
+          (field) =>
+            normalize(document.getElementById(field.getAttribute('aria-labelledby'))?.textContent) === 'category',
+        );
+      const categoryValue = categoryField?.querySelector('[aria-invalid]')?.innerText ?? '';
+      if (categoryField && target && categoryKey(categoryValue) === categoryKey(target)) {
+        filled.push('kategória');
+      } else if (categoryField && target) {
+        const dialogs = [...document.querySelectorAll('[role="dialog"]')].filter(visible);
+        const dialog =
+          dialogs.find((item) => normalize(item.getAttribute('aria-label')) === 'dropdown menu') ??
+          (dialogs.length === 1 ? dialogs[0] : null);
+        if (!dialog) {
+          if (categoryField.getAttribute('aria-expanded') !== 'true') {
+            categoryField.click();
+            scheduleApply();
+          }
+        } else {
+          const matches = [...dialog.querySelectorAll('[role="button"]')]
+            .filter(visible)
+            .filter((button) => categoryKey(button.innerText) === categoryKey(target));
+          if (matches.length === 1) {
+            matches[0].click();
+            filled.push('kategória');
+            scheduleApply();
+          }
+        }
+      }
+    } else if (adapter.categoryButtons) {
       const receivedPath = category.split(/\s*>\s*/).filter(Boolean);
       const leafMatches =
         receivedPath.length === 1 && Array.isArray(categoryPaths)
@@ -349,6 +439,41 @@ function fillListing({ listing, category, categoryPaths, photos, adapter }) {
   }
 
   if (typeof listing.condition === 'string' && listing.condition) {
+    if (adapter.facebookMarketplace) {
+      const facebookCondition = new Map([
+        ['uj', 'New'],
+        ['ujszeru', 'Used - Like New'],
+        ['hasznalt', 'Used - Good'],
+      ]).get(normalize(listing.condition));
+      const conditionField = [...document.querySelectorAll('[role="combobox"][aria-labelledby]')]
+        .filter(visible)
+        .find(
+          (field) =>
+            normalize(document.getElementById(field.getAttribute('aria-labelledby'))?.textContent) === 'condition',
+        );
+      if (
+        facebookCondition &&
+        conditionField &&
+        !normalize(conditionField.innerText).includes(normalize(facebookCondition))
+      ) {
+        if (conditionField.getAttribute('aria-expanded') !== 'true') {
+          conditionField.click();
+          scheduleApply();
+        } else {
+          const target = normalize(facebookCondition);
+          const option = [...document.querySelectorAll('[role="option"],[role="menuitem"],span,div')]
+            .filter(visible)
+            .find((element) => {
+              const text = normalize(element.innerText);
+              return text === target && ![...element.children].some((child) => normalize(child.innerText) === target);
+            });
+          if (option) {
+            option.click();
+            filled.push('állapot');
+          }
+        }
+      }
+    }
     const radios = [...document.querySelectorAll('input[type="radio"]')].filter(visible);
     const matches = radios.filter(
       (radio) =>
@@ -365,13 +490,25 @@ function fillListing({ listing, category, categoryPaths, photos, adapter }) {
     }
   }
 
-  const categoryMissing = typeof category === 'string' && category.trim() && !filled.includes('kategória');
+  const categoryMissing =
+    typeof category === 'string' && category.trim() && !filled.includes('kategória') && !facebookLocationPending;
   const fileFields = [...document.querySelectorAll('input[type="file"]')].filter((field) => !field.disabled);
   const hasPhotos = Array.isArray(photos) && photos.length > 0;
   const photoSignature = hasPhotos
     ? JSON.stringify(photos.map((photo) => [photo.name, photo.data.length, photo.data.slice(-32)]))
     : '';
-  const photoField = fileFields.length === 1 ? fileFields[0] : null;
+  const photoField = adapter.facebookMarketplace
+    ? fileFields.find(
+        (field) =>
+          field.multiple &&
+          field.accept
+            .toLowerCase()
+            .split(',')
+            .some((type) => type.trim().startsWith('image/')),
+      )
+    : fileFields.length === 1
+      ? fileFields[0]
+      : null;
   const photoAlreadyAdded = photoField && photoField.listingPhotoSignature === photoSignature;
   if (
     hasPhotos &&
@@ -395,6 +532,12 @@ function fillListing({ listing, category, categoryPaths, photos, adapter }) {
     filled.length ? `Kitöltve: ${filled.join(', ')}.` : 'Ezen a lépésen nem találtam üres, azonosítható mezőt.',
   ];
   if (categoryMissing) details.push('A kategóriát ellenőrizd a piactér saját választójában.');
+  if (facebookLocationNeedsReview) {
+    details.push('A Facebook Location javaslatok közül nem találtam check-in adatot; ellenőrizd a helyszínt.');
+  }
+  if (adapter.facebookMarketplace && normalize(listing.condition) === 'hibas') {
+    details.push('A Facebook nem kínál pontos „Hibás” állapotot; ezt válaszd ki kézzel.');
+  }
   if (hasPhotos && !photoAlreadyAdded && !filled.includes('fotók')) {
     details.push('A fotókhoz nem találtam használható, üres feltöltőmezőt.');
   }
@@ -442,8 +585,70 @@ function watchDraft(draft) {
   return result;
 }
 
+async function readFacebookCategoryOptions() {
+  const normalize = (value) =>
+    String(value ?? '')
+      .normalize('NFD')
+      .replace(/\p{M}/gu, '')
+      .toLowerCase()
+      .trim();
+  const visible = (element) => element.getClientRects().length > 0;
+  const categoryField = [...document.querySelectorAll('[role="combobox"][aria-labelledby]')].find(
+    (field) => normalize(document.getElementById(field.getAttribute('aria-labelledby'))?.textContent) === 'category',
+  );
+  if (!categoryField) throw Error('A Facebook Category mező nem található.');
+
+  let scrollParent = categoryField.parentElement;
+  while (scrollParent && scrollParent !== document.body) {
+    const overflowY = getComputedStyle(scrollParent).overflowY;
+    if (/(auto|scroll|overlay)/.test(overflowY) && scrollParent.scrollHeight > scrollParent.clientHeight) {
+      const fieldRect = categoryField.getBoundingClientRect();
+      const parentRect = scrollParent.getBoundingClientRect();
+      scrollParent.scrollTop += fieldRect.top - parentRect.top - (scrollParent.clientHeight - fieldRect.height) / 2;
+      break;
+    }
+    scrollParent = scrollParent.parentElement;
+  }
+  if (!scrollParent || scrollParent === document.body)
+    categoryField.scrollIntoView({ block: 'center', inline: 'nearest' });
+  await new Promise((resolve) => setTimeout(resolve, 150));
+
+  const findDialog = () => {
+    const dialogs = [...document.querySelectorAll('[role="dialog"]')].filter(visible);
+    return (
+      dialogs.find((dialog) => normalize(dialog.getAttribute('aria-label')) === 'dropdown menu') ??
+      (dialogs.length === 1 ? dialogs[0] : null)
+    );
+  };
+  if (!findDialog() && categoryField.getAttribute('aria-expanded') !== 'true') categoryField.click();
+
+  for (let attempt = 0; attempt < 40; attempt += 1) {
+    const dialog = findDialog();
+    if (dialog) {
+      const options = [
+        ...new Set(
+          [...dialog.querySelectorAll('[role="button"]')]
+            .filter(visible)
+            .map((button) => button.innerText.trim())
+            .filter((label) => label && normalize(label) !== 'shipping available'),
+        ),
+      ];
+      if (options.length) return options;
+    }
+    await new Promise((resolve) => setTimeout(resolve, 100));
+  }
+  throw Error('A Facebook kategórialista nem jelent meg.');
+}
+
 chrome.runtime.onMessage.addListener((message, sender, respond) => {
-  if (sender.id !== chrome.runtime.id || message?.type !== 'apply-listing-draft' || !message.draft) return;
+  if (sender.id !== chrome.runtime.id) return;
+  if (message?.type === 'get-facebook-category-options') {
+    readFacebookCategoryOptions()
+      .then((options) => respond({ options }))
+      .catch((error) => respond({ error: error.message }));
+    return true;
+  }
+  if (message?.type !== 'apply-listing-draft' || !message.draft) return;
   const result = watchDraft(message.draft);
   respond({ result: `${result} A további űrlaplépéseket is figyeli.` });
 });

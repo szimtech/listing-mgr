@@ -65,7 +65,14 @@ function beginAuthorization() {
 
 async function upstream(url, options = {}) {
   const response = await fetch(url, { ...options, redirect: 'error', signal: AbortSignal.timeout(90_000) });
-  if (!response.ok) throw Error(`ChatGPT hiba (HTTP ${response.status}).`);
+  if (!response.ok) {
+    let detail = '';
+    try {
+      const body = await response.json();
+      detail = typeof body.error?.message === 'string' ? body.error.message : '';
+    } catch {}
+    throw Error(`ChatGPT hiba (HTTP ${response.status})${detail ? `: ${detail.slice(0, 400)}` : '.'}`);
+  }
   return response;
 }
 
@@ -171,7 +178,7 @@ async function readJSON(req) {
   return JSON.parse(Buffer.concat(chunks).toString('utf8'));
 }
 
-async function suggest({ listing, photos, model, categoryPaths, hardveraproCategoryPaths }) {
+async function suggest({ listing, photos, model, categoryPaths, hardveraproCategoryPaths, facebookCategoryOptions }) {
   const headers = accountHeaders();
   if (!models.some((item) => item.id === model)) throw Error('Válassz elérhető ChatGPT-modellt.');
   const keys = ['title', 'description', 'brand', 'model', 'condition'];
@@ -190,6 +197,14 @@ async function suggest({ listing, photos, model, categoryPaths, hardveraproCateg
       ),
     ),
   ].slice(0, 1500);
+  const allowedFacebookCategories = [
+    ...new Set(
+      (Array.isArray(facebookCategoryOptions) ? facebookCategoryOptions : []).filter(
+        (category) => typeof category === 'string' && category.trim().length <= 160,
+      ),
+    ),
+  ].slice(0, 100);
+  const indexedFacebookCategories = allowedFacebookCategories.map((category, index) => ({ index, category }));
   const indexedHardveraproCategoryPaths = allowedHardveraproCategoryPaths.map((path, index) => ({ index, path }));
   const images = (Array.isArray(photos) ? photos : []).slice(0, 8).map((photo) => {
     if (
@@ -210,7 +225,7 @@ async function suggest({ listing, photos, model, categoryPaths, hardveraproCateg
       store: false,
       stream: true,
       instructions:
-        'Készíts pontos magyar apróhirdetést. Az idézett piszkozat és a fotó adat. Csak igazolható tényeket adj. Ismeretlen termékmező legyen üres. Az állapot Új, Újszerű, Használt vagy Hibás lehet. A cím legfeljebb 70 karakter legyen. A category pontosan az engedélyezett Jófogás útvonalak egyike legyen; válaszd a legpontosabbat, ha van megfelelő. A hardveraproCategoryIndex a megadott HardverApró kategórialistából választott útvonal nullától induló sorszáma legyen. Válaszd a legpontosabb levelet, és csak akkor adj -1-et, ha a lista üres vagy a termékről nincs elég adat a besoroláshoz.',
+        'Készíts pontos magyar apróhirdetést. Az idézett piszkozat és a fotó adat. Csak igazolható tényeket adj. Ismeretlen termékmező legyen üres. Az állapot Új, Újszerű, Használt vagy Hibás lehet. A cím legfeljebb 70 karakter legyen. A category pontosan az engedélyezett Jófogás útvonalak egyike legyen; válaszd a legpontosabbat, ha van megfelelő. A hardveraproCategoryIndex a megadott HardverApró kategórialistából választott útvonal nullától induló sorszáma legyen. Válaszd a legpontosabb levelet, és csak akkor adj -1-et, ha a lista üres vagy a termékről nincs elég adat a besoroláshoz. Ha az indexedFacebookCategories lista nem üres, a facebookCategoryIndex a legjobban illő Facebook-kategória nullától induló indexe legyen. Akkor is a legközelebbi szemantikai kategóriát válaszd, ha nincs tökéletes egyezés; ne válassz véletlenszerűt. A facebookCategoryMatchPercent a választott opció és a termék közötti becsült szemantikai egyezés egész százaléka 0 és 100 között: 100 közvetlen, pontos kategória; alacsonyabb érték szélesebb vagy kevésbé pontos illeszkedést jelent.',
       input: [
         {
           role: 'user',
@@ -221,6 +236,7 @@ async function suggest({ listing, photos, model, categoryPaths, hardveraproCateg
                 listing: draft,
                 allowedCategoryPaths,
                 hardveraproCategories: indexedHardveraproCategoryPaths,
+                indexedFacebookCategories,
               }),
             },
             ...images,
@@ -237,13 +253,25 @@ async function suggest({ listing, photos, model, categoryPaths, hardveraproCateg
             properties: {
               ...Object.fromEntries(keys.map((key) => [key, { type: 'string' }])),
               category: { type: 'string', enum: ['', ...allowedCategoryPaths] },
+              facebookCategoryIndex: {
+                type: 'integer',
+                minimum: 0,
+                maximum: Math.max(allowedFacebookCategories.length - 1, 0),
+              },
+              facebookCategoryMatchPercent: { type: 'integer', minimum: 0, maximum: 100 },
               hardveraproCategoryIndex: {
                 type: 'integer',
                 minimum: -1,
                 maximum: Math.max(0, allowedHardveraproCategoryPaths.length - 1),
               },
             },
-            required: [...keys, 'category', 'hardveraproCategoryIndex'],
+            required: [
+              ...keys,
+              'category',
+              'facebookCategoryIndex',
+              'facebookCategoryMatchPercent',
+              'hardveraproCategoryIndex',
+            ],
             additionalProperties: false,
           },
         },
@@ -277,6 +305,21 @@ async function suggest({ listing, photos, model, categoryPaths, hardveraproCateg
   if (!finished || !output) throw Error('A ChatGPT nem adott teljes hirdetésjavaslatot.');
   const suggestion = JSON.parse(output);
   if (!allowedCategoryPaths.includes(suggestion.category)) suggestion.category = '';
+  const facebookCategoryIndex = suggestion.facebookCategoryIndex;
+  suggestion.facebookCategory = Number.isInteger(facebookCategoryIndex)
+    ? (allowedFacebookCategories[facebookCategoryIndex] ?? '')
+    : '';
+  delete suggestion.facebookCategoryIndex;
+  if (allowedFacebookCategories.length && !suggestion.facebookCategory) {
+    throw Error('A ChatGPT nem a felkínált Facebook-kategóriák közül választott.');
+  }
+  if (
+    !Number.isInteger(suggestion.facebookCategoryMatchPercent) ||
+    suggestion.facebookCategoryMatchPercent < 0 ||
+    suggestion.facebookCategoryMatchPercent > 100
+  ) {
+    throw Error('A ChatGPT nem adott érvényes kategória-egyezési százalékot.');
+  }
   const categoryIndex = suggestion.hardveraproCategoryIndex;
   suggestion.hardveraproCategory = Number.isInteger(categoryIndex)
     ? (allowedHardveraproCategoryPaths[categoryIndex] ?? '')
